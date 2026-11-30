@@ -5,6 +5,7 @@
 usage() {
   echo 'Usage: czedit [--no-colors] <file>' >&2
   echo 'Open the file in the editor; decrypt and re-encrypt encrypted files.' >&2
+  echo 'A missing file named with the encryption suffix is created encrypted.' >&2
   echo 'The original ciphertext is backed up under /tmp/czedit before writing.' >&2
   echo 'Decrypted plaintext lives in a private temporary directory, removed on exit.' >&2
   echo '' >&2
@@ -85,7 +86,7 @@ detail() { printf '%s   %s%s\n' "$dim_color" "$1" "$out_reset"; }
 fail() { printf '%s❌ czedit: %s%s\n' "$fail_color" "$1" "$err_reset" >&2; }
 fail_detail() { printf '%s   %s%s\n' "$err_dim_color" "$1" "$err_reset" >&2; }
 
-if [[ ! -f $file ]]; then
+if [[ -e $file && ! -f $file ]]; then
   fail "not a file: $file"
   exit 1
 fi
@@ -97,7 +98,7 @@ fi
 # Note the armor header so encrypted files never fall back to plain editing.
 # Non-armored ciphertext is also attempted before treating a file as plaintext.
 armored=0
-IFS= read -r first_line <"$file" 2>/dev/null || first_line=
+IFS= read -r first_line 2>/dev/null <"$file" || first_line=
 case $first_line in
   '-----BEGIN PGP MESSAGE-----'* | '-----BEGIN AGE ENCRYPTED FILE-----'* | 'age-encryption.org/v1'*)
     armored=1
@@ -116,12 +117,30 @@ if [[ -n $suffix && $plain == *"$suffix" ]]; then
 fi
 [[ -n $plain ]] || plain=plaintext
 
+# A missing file is created encrypted, but only when its name marks it as
+# encrypted; any other missing name is more likely a typo.
+new=0
+if [[ ! -e $file ]]; then
+  if [[ $name != encrypted_* && ( -z $suffix || $name != *"$suffix" ) ]]; then
+    fail "not a file: $file"
+    [[ -n $suffix ]] && fail_detail "Name it with the $suffix suffix to create a new encrypted file."
+    exit 1
+  fi
+  if [[ ! -d $(dirname -- "$file") ]]; then
+    fail "no such directory: $(dirname -- "$file")"
+    exit 1
+  fi
+  new=1
+fi
+unchanged="$file is unchanged."
+[[ $new -eq 1 ]] && unchanged="$file was not created."
+
 # Unmarked files may be ordinary sources or non-armored ciphertext.
 plain_source=0
 if [[ $armored -eq 0 && $name != encrypted_* && ( -z $suffix || $name != *"$suffix" ) ]]; then
   plain_source=1
 fi
-if [[ ! -s $file ]]; then
+if [[ $new -eq 0 && ! -s $file ]]; then
   if [[ $plain_source -eq 1 ]]; then
     exec "$editor" "$file"
   fi
@@ -133,7 +152,9 @@ fi
 workdir=$(mktemp -d) || exit 1
 trap 'rm -rf "$workdir"' EXIT INT TERM
 
-if ! chezmoi decrypt "$file" >"$workdir/$plain" 2>"$workdir/.decrypt-error"; then
+if [[ $new -eq 1 ]]; then
+  : >"$workdir/$plain"
+elif ! chezmoi decrypt "$file" >"$workdir/$plain" 2>"$workdir/.decrypt-error"; then
   if [[ $plain_source -eq 1 ]]; then
     "$editor" "$file"
     exit $?
@@ -153,42 +174,49 @@ fi
 # Back up the ciphertext before anything can overwrite it. The file itself is
 # untouched until the final replacement, so backing up after a successful
 # decryption is just as safe and leaves no litter behind a failed run.
-backup_dir=/tmp/czedit
-if ! mkdir -p "$backup_dir" || ! chmod 700 "$backup_dir"; then
-  fail "cannot prepare backup directory: $backup_dir"
-  exit 1
-fi
-backup="$backup_dir/$(date +%Y%m%d-%H%M%S)-$name"
-if ! cp "$file" "$backup"; then
-  fail "backup failed: $backup"
-  exit 1
+backup=
+if [[ $new -eq 0 ]]; then
+  backup_dir=/tmp/czedit
+  if ! mkdir -p "$backup_dir" || ! chmod 700 "$backup_dir"; then
+    fail "cannot prepare backup directory: $backup_dir"
+    exit 1
+  fi
+  backup="$backup_dir/$(date +%Y%m%d-%H%M%S)-$name"
+  if ! cp "$file" "$backup"; then
+    fail "backup failed: $backup"
+    exit 1
+  fi
 fi
 chmod 600 "$workdir/$plain"
 cp "$workdir/$plain" "$workdir/.original"
 
 if ! "$editor" "$workdir/$plain"; then
-  fail "editor exited with an error; $file is unchanged."
+  fail "editor exited with an error; $unchanged"
   rm -f "$backup"
   exit 1
 fi
 
 if cmp -s "$workdir/$plain" "$workdir/.original"; then
-  skip "no changes; $file is unchanged."
+  skip "no changes; $unchanged"
   rm -f "$backup"
   exit 0
 fi
 
 if ! chezmoi encrypt "$workdir/$plain" >"$workdir/reencrypted"; then
-  fail "encryption failed; $file is unchanged."
-  fail_detail "your edit is lost. Backup of the original: $backup"
+  fail "encryption failed; $unchanged"
+  if [[ -n $backup ]]; then
+    fail_detail "your edit is lost. Backup of the original: $backup"
+  else
+    fail_detail 'your edit is lost.'
+  fi
   exit 1
 fi
 
 # Confirm the new ciphertext decrypts back to exactly what was edited before
 # overwriting the original.
 if ! chezmoi decrypt "$workdir/reencrypted" | cmp -s - "$workdir/$plain"; then
-  fail "round-trip verification failed; $file is unchanged."
-  fail_detail "backup of the original: $backup"
+  fail "round-trip verification failed; $unchanged"
+  [[ -n $backup ]] && fail_detail "backup of the original: $backup"
   exit 1
 fi
 
@@ -198,7 +226,7 @@ if ! cp "$workdir/reencrypted" "$staged"; then
   fail "cannot stage the new file next to $file."
   exit 1
 fi
-if ! chmod --reference="$file" "$staged" 2>/dev/null; then
+if [[ $new -eq 0 ]] && ! chmod --reference="$file" "$staged" 2>/dev/null; then
   chmod "$(stat -f %Lp "$file" 2>/dev/null || stat -c %a "$file")" "$staged" 2>/dev/null
 fi
 if ! mv -f "$staged" "$file"; then
@@ -208,5 +236,9 @@ if ! mv -f "$staged" "$file"; then
   exit 1
 fi
 
-ok "updated $file"
-detail "backup of the previous version: $backup"
+if [[ $new -eq 1 ]]; then
+  ok "created $file"
+else
+  ok "updated $file"
+  detail "backup of the previous version: $backup"
+fi
