@@ -214,7 +214,7 @@
           "id": "status",
           "type": "block",
           "content": {
-            "mod": "workspace-status"
+            "mod": "offbit-status"
           },
           "size": {
             "px": 28
