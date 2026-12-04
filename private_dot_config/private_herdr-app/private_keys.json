@@ -112,6 +112,7 @@
     "cmd-backspace": "send:\u0015"
   },
   "layout:Offbit": {
+    "ctrl-a shift-enter": "mod.open:offbit-fullscreen",
     "cmd-alt-]": "offbit-spaces.next",
     "cmd-alt-[": "offbit-spaces.prev",
     "ctrl-1": "offbit-spaces.select.1",
