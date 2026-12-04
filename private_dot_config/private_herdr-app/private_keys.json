@@ -95,6 +95,7 @@
     "alt-l": "pane.go:right",
     "ctrl-a -": "pane.split:down",
     "ctrl-a |": "pane.split:right",
+    "ctrl-a enter": "pane.zoom",
     "alt-s": "mod.open:floatterm",
     "cmd-shift-g": "mod.open:gitdeck"
   },
