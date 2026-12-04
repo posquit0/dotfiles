@@ -1,5 +1,6 @@
 {
   "id": "root",
+  "link_handlers": ["mux-pane-browser"],
   "cloned_from": {
     "name": "main",
     "version": "0.1.16"
