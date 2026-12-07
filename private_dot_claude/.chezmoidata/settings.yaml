@@ -1,5 +1,5 @@
 claude:
-  cleanupPeriodDays: 30
+  cleanupPeriodDays: 365
   # Hide Claude attribution in git commits and PR descriptions (replaces deprecated includeCoAuthoredBy)
   attribution:
     commit: ""
