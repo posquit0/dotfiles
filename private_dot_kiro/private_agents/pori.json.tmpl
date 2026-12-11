@@ -1,5 +1,8 @@
 {{/* definition is GPG-encrypted, decrypted at render time. */}}
-{{- $a := include "private_dot_kiro/.private-data/agents.pori.yaml.asc" | decrypt | fromYaml -}}
+{{/* Knowledge-base root differs per machine: defaults to ~/workspace/datarize-org,
+     override with [data.datarize] workspace = "..." in chezmoi.toml. */}}
+{{- $ws := dig "datarize" "workspace" (joinPath .chezmoi.homeDir "workspace" "datarize-org") . -}}
+{{- $a := include "private_dot_kiro/.private-data/agents.pori.yaml.asc" | decrypt | replace "${DATARIZE_WORKSPACE}" $ws | fromYaml -}}
 {{- $mcp := dict -}}
 {{- $mcp_servers := includeTemplate "mcp-servers" . | fromJson -}}
 {{- range $a.mcpServerNames }}{{ $mcp = set $mcp . (index $mcp_servers .) }}{{ end -}}
