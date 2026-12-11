@@ -5,6 +5,9 @@ claude:
     commit: ""
     pr: ""
 
+  # Flicker-free alt-screen renderer. Keeps redraws out of terminal scrollback (no duplicated output in herdr)
+  tui: fullscreen
+
   modelSettings:
     claude-opus-5-5:
       effortLevel: xhigh
