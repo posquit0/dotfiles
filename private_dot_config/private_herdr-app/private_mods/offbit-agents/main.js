@@ -143,6 +143,21 @@ export default class Agents extends View {
     return a.since ?? this.changed[a.address]?.at ?? 0;
   }
 
+  helperFolds() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("helpers.folded") ?? "[]");
+      return new Set(Array.isArray(saved) ? saved.filter(address => typeof address === "string") : []);
+    } catch { return new Set(); }
+  }
+
+  toggleHelpers(address, cx) {
+    // Read fresh: another copy of this mod may have changed a different agent.
+    const folded = this.helperFolds();
+    folded.has(address) ? folded.delete(address) : folded.add(address);
+    localStorage.setItem("helpers.folded", JSON.stringify([...folded]));
+    cx.notify();
+  }
+
   rank(a) {
     return RANK[a.status] ?? 0;
   }
@@ -259,10 +274,11 @@ export default class Agents extends View {
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
 
+    const foldedHelpers = this.helperFolds();
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
       const r = row(a, i, subs);
-      if (this.folded.has(a.address)) return [r];
+      if (foldedHelpers.has(a.address)) return [r];
       return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
     };
 
@@ -270,7 +286,7 @@ export default class Agents extends View {
     const fold = (a, subs) => {
       const sts = subs.map((s) => kidStatus(s.t, this.listed));
       const top = sts.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
-      const open = !this.folded.has(a.address);
+      const open = !foldedHelpers.has(a.address);
       return div()
         .id(`fold-${a.address}`)
         .h(18)
@@ -285,8 +301,7 @@ export default class Agents extends View {
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          open ? this.folded.add(a.address) : this.folded.delete(a.address);
-          cx.notify();
+          this.toggleHelpers(a.address, cx);
         })
         .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none())
         .when(!open, (el) => el.child(String(subs.length)));
@@ -376,8 +391,7 @@ export default class Agents extends View {
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
-            this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);
-            cx.notify();
+            this.toggleHelpers(a.address, cx);
           })).child(pic)))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
           .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
