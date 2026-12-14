@@ -87,6 +87,23 @@ if (!/<h1[\s>]/i.test(html)) warn('no <h1> — the response header uses it');
 if (!/<meta[^>]+charset/i.test(html)) warn('missing <meta charset="utf-8">');
 if (!/htmlplan\.css/.test(html) && !/<style[^>]*data-htmlplan/.test(html)) err('htmlplan.css is not linked — add <link rel="stylesheet" href="…/htmlplan.css">');
 if (!/htmlplan\.js/.test(html) && !/<script[^>]*data-htmlplan/.test(html)) err('htmlplan.js is not included — add <script src="…/htmlplan.js" defer></script>');
+// A translated heading opts the page into the reader's language switch.
+if (/<h1\b[^>]*\sdata-ko\s*=/i.test(html)) {
+  if (!/<title\b[^>]*\sdata-ko\s*=/i.test(html)) warn('Add data-ko to <title> so the tab title follows the language');
+  if (!/<html\b[^>]*\slang=["']en["']/i.test(html)) warn('Start a bilingual plan with <html lang="en">');
+  const prose = html.replace(/<!--[\s\S]*?-->|<(script|style|template|doc-quote)\b[\s\S]*?<\/\1>/gi, '');
+  for (const m of prose.matchAll(/<(title|h1|p|small|doc-note|summary|label)\b([^>]*)>([\s\S]*?)<\/\1>/gi)) {
+    if (/\sdata-ko\s*=/.test(m[2]) && /<\w/.test(m[3])) err(`<${m[1]}> with data-ko contains markup — put translations on text-only children`);
+  }
+  if (/\sdata-ko(?:-title|-label|-caption)?\s*=\s*(["'])\s*\1/.test(prose)) err('Empty Korean translation');
+}
+for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+  if (attrs(m[1]).id !== 'plan-terms') continue;
+  try {
+    const labels = JSON.parse(m[2]);
+    if (!labels || typeof labels !== 'object' || Array.isArray(labels) || Object.values(labels).some((s) => typeof s !== 'string' || !s.trim())) throw new Error();
+  } catch { err('plan-terms must be a JSON object with nonempty Korean strings'); }
+}
 const KNOWN = new Set(['doc-code', 'doc-pin', 'doc-flow', 'doc-seq', 'doc-schema', 'doc-tree', 'doc-calls', 'doc-machine', 'doc-mock', 'doc-shot', 'doc-quote', 'doc-ask', 'doc-note', 'doc-draft', 'doc-plan', 'doc-claim', 'doc-changes']);
 for (const m of html.matchAll(/<(doc-[a-z]+)\b/g)) if (!KNOWN.has(m[1])) err(`line ${lineOf(m.index)}: unknown element <${m[1]}> — known: ${[...KNOWN].join(' ')}`);
 const ids = {}; for (const m of html.matchAll(/\sid=["']([^"']+)["']/g)) { if (ids[m[1]]) err(`duplicate id="${m[1]}" (lines ${ids[m[1]]} and ${lineOf(m.index)})`); ids[m[1]] = lineOf(m.index); }
@@ -215,7 +232,7 @@ html = html.replace(/<(doc-(?!plan\b|claim\b)[a-z]+)\b([^>]*)>([\s\S]*?)<\/\1>/g
       groups.forEach((g) => { const rs = radios.filter((r) => r.name === g); if (!rs.some((r) => 'checked' in r)) warn(`${at}: radio group "${g}" has no checked option — pre-select your recommendation so "no change" is an answer`); if (rs.some((r) => !r.value)) err(`${at}: every radio in "${g}" needs a value`); if (names.has(g)) err(`${at}: control name "${g}" is used by an earlier doc-ask`); });
       named.forEach((c) => names.add(c.name || c['data-name']));
       if (ctrls.some((c) => c.tag === 'input' && !c.type)) warn(`${at}: <input> without type`);
-      for (const sm of inner.matchAll(/<small>([\s\S]*?)<\/small>/g)) if (wc(stripTags(sm[1])) > 16) { warn(`${at}: an option's <small> is ${wc(stripTags(sm[1]))} words — ≤ ~12; the trade-off is argued once in the section, the option just names it`); break; }
+      for (const sm of inner.matchAll(/<small\b[^>]*>([\s\S]*?)<\/small>/g)) if (wc(stripTags(sm[1])) > 16) { warn(`${at}: an option's <small> is ${wc(stripTags(sm[1]))} words — ≤ ~12; the trade-off is argued once in the section, the option just names it`); break; }
       const q = inner.match(/<(p|h3|h4)[^>]*>([\s\S]*?)<\/\1>/i); if (q && wc(stripTags(q[2])) > 25) warn(`${at}: the question is ${wc(stripTags(q[2]))} words — keep the first <p> to the question (≤ ~15 words) and put context in a second <p>`);
       if (lastAskEnd >= 0 && !html.slice(lastAskEnd, idx).replace(/<[^>]+>/g, '').trim()) warn(`${at}: directly follows another doc-ask with nothing between — asks belong where their consequence is discussed, not stacked`);
       lastAskEnd = idx + whole.length;
