@@ -9,10 +9,8 @@ Install Git. If [chezmoi](https://www.chezmoi.io/) is on your `PATH`, make
 sure it's version 2.50.0 or later. Otherwise, `install.sh` uses `curl` or
 `wget` to install it in `~/.local/bin`.
 
-Applying these dotfiles requires GnuPG and the private key for the recipient
-in [`.chezmoi.toml.tmpl`](.chezmoi.toml.tmpl). Without the key, you can
-[initialize without applying](#initialize-without-applying). The setup scripts
-also use Git LFS, Vim, Neovim, and tmux.
+You can apply the general settings without GnuPG or a private key. The setup
+scripts use Git LFS, Vim, Neovim, and tmux.
 
 ```sh
 git clone https://github.com/posquit0/dotfiles.git "$HOME/.local/share/chezmoi"
@@ -28,6 +26,29 @@ If chezmoi is already installed, you can also start from scratch with one comman
 
 ```sh
 chezmoi init --apply https://github.com/posquit0/dotfiles.git
+```
+
+### General and private settings
+
+Each `chezmoi apply` checks for the private key matching the GPG recipient in
+[`.chezmoi.toml.tmpl`](.chezmoi.toml.tmpl).
+
+- **Without the key**, chezmoi applies the shell, editor, tmux, and other
+  general settings. It leaves encrypted files, SSH authorized keys, and GnuPG
+  settings untouched. It also skips whole files that use encrypted MCP or
+  agent data, including `~/.codex/config.toml` and `~/.gemini/settings.json`,
+  to preserve local settings.
+- **With the key**, the same command also applies the private files and runs
+  the GnuPG setup scripts. If you add the key later, run `chezmoi apply`
+  again. For a checkout outside the default source directory, run
+  `chezmoi apply --source="$PWD"` from its root.
+
+To apply files without running setup scripts, for example in a minimal Linux
+container, run these commands from the repository root.
+
+```sh
+git submodule update --init --recursive
+chezmoi init --apply --exclude=scripts --source="$PWD"
 ```
 
 ### Initialize without applying

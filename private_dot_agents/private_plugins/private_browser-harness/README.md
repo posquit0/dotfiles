@@ -49,7 +49,7 @@ Every documented form works at runtime. Verify with `claude mcp list`, which
 shows `plugin:browser-harness:browser-harness ... Connected`.
 
 `browser-harness-mcp` is invoked by bare name, resolved through the mise shims
-on `PATH`, matching how `playwright-mcp` is already configured here. A client
+on `PATH`. A client
 launched without mise on `PATH` will not find it.
 
 `SKILL.md` is produced by `browser-harness skill`, so it always matches the

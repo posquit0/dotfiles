@@ -2,5 +2,6 @@
 
 set -eufo pipefail
 
-ln -sfn {{ joinPath .chezmoi.sourceDir "private_dot_config/external_nvim/lazy-lock.json" | shellQuote }} \
-  {{ joinPath .chezmoi.destDir ".config/nvim/lazy-lock.json" | shellQuote }}
+# chezmoi 2.50 runs this script from the destination without setting CHEZMOI_DEST_DIR.
+ln -sfn "$CHEZMOI_SOURCE_DIR/private_dot_config/external_nvim/lazy-lock.json" \
+  "${CHEZMOI_DEST_DIR:-.}/.config/nvim/lazy-lock.json"

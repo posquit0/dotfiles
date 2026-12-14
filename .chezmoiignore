@@ -8,7 +8,7 @@ install.sh
 
 {{ if ne .chezmoi.os "darwin" }}
 .1password/agent.sock
-.chezmoiscripts/darwin/
+.chezmoiscripts/darwin/**
 Library/
 {{ end }}
 
@@ -20,6 +20,43 @@ Library/
 
 {{ if ne .chezmoi.os "windows" }}
 .chezmoiscripts/windows/
+{{ end }}
+
+
+## Check on each apply so importing the key doesn't require another init.
+{{ $hasKey := and (lookPath "gpg") (output "sh" "-c" `
+  if [ -n "$1" ] && [ -d "${GNUPGHOME:-$HOME/.gnupg}" ] &&
+     gpg --batch --list-secret-keys "$1" >/dev/null 2>&1; then
+    echo yes
+  fi
+` "sh" .chezmoi.config.gpg.recipient) }}
+{{ if not $hasKey }}
+# Encrypted files and the owner's SSH authorized_keys
+.aws/
+.config/1Password/ssh/agent.toml
+.git-users.d/
+.kaf/
+.kube/*.kubeconfig
+.ssh/
+
+# Skip whole targets so existing local MCP settings are preserved.
+.claude.json
+.claude/claude_desktop_config.json
+.claude/mcp_servers.json
+.codex/config.toml
+.cursor/mcp.json
+.gemini/settings.json
+.kiro/agents/pori.json
+.kiro/settings/mcp.json
+Library/Application Support/Claude/claude_desktop_config.json
+
+# GnuPG setup and ownertrust
+.gnupg/
+scripts/pinentry-executor
+.chezmoiscripts/01_trust_own_gpg_key.sh
+.chezmoiscripts/darwin/01_prepare.sh
+.chezmoiscripts/darwin/01_restart_gpg_daemons.sh
+.chezmoiscripts/darwin/02_configure_pinentry.sh
 {{ end }}
 
 
