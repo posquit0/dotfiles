@@ -437,13 +437,23 @@ function toast(msg) { const t = h('div', { class: 'nw-toast' }, msg); document.b
 function errBox(el, errors, what) { if (!errors.length) return; el.prepend(h('div', { class: 'nw-err' }, `${what}: \n` + errors.join('\n'))); console.warn(`[htmlplan] ${what}`, errors); }
 
 /* ── state: answers, comments, drafts — persisted per document ── */
-const KEY = 'nw:' + location.pathname + ':' + document.title;
+let KEY;
 const S = { defaults: {}, comments: {}, drafts: {}, strikes: {}, seen: {}, loaded: null };
-try { S.loaded = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-if (S.loaded?.comments) S.comments = S.loaded.comments;
-if (S.loaded?.drafts) S.drafts = S.loaded.drafts;
-if (S.loaded?.strikes) S.strikes = S.loaded.strikes;
-if (S.loaded?.seen) S.seen = S.loaded.seen;
+function loadState() {
+  let revision = $('meta[name="html-plan-revision"]')?.content;
+  if (!revision) {   // Unpacked preview: fingerprint the complete page before any upgrades.
+    const src = document.documentElement.outerHTML;
+    let hash = 2166136261;
+    for (let i = 0; i < src.length; i++) hash = Math.imul(hash ^ src.charCodeAt(i), 16777619);
+    revision = (hash >>> 0).toString(36);
+  }
+  KEY = 'nw:' + location.pathname + ':' + document.title + ':' + revision;
+  try { S.loaded = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
+  if (S.loaded?.comments) S.comments = S.loaded.comments;
+  if (S.loaded?.drafts) S.drafts = S.loaded.drafts;
+  if (S.loaded?.strikes) S.strikes = S.loaded.strikes;
+  if (S.loaded?.seen) S.seen = S.loaded.seen;
+}
 let saveT; function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify({ answers: readAnswers(), comments: S.comments, drafts: S.drafts, strikes: S.strikes, seen: S.seen })); } catch {} }, 250); refreshChrome(); }
 
 /* ── section context for labels ── */
@@ -526,14 +536,21 @@ function optionLabel(name, value) { const i = $(`doc-ask input[name="${CSS.escap
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /* data-if="name=value" | name!=value | name | !name | name~value (multi includes) */
+const isActive = (el) => !el.closest('[data-if][hidden]');   // Collapsed claims still count.
+const activeAsks = (root = document) => $$('doc-ask', root).filter(isActive);
 function applyIfs(ans) {
+  let changed = false;
   $$('[data-if]').forEach((el) => {
     const ok = el.dataset.if.split(/\s*&&\s*/).every((cond) => { let mm;
       if ((mm = cond.match(/^(!?)([\w.-]+)$/))) { const v = ans[mm[2]]; const t = Array.isArray(v) ? v.length > 0 : !!v && v !== ''; return mm[1] ? !t : t; }
       if ((mm = cond.match(/^([\w.-]+)\s*(!=|=|~)\s*(.+)$/))) { const v = ans[mm[1]], want = mm[3].trim(); if (mm[2] === '~') return Array.isArray(v) ? v.includes(want) : String(v).includes(want); const eq = Array.isArray(v) ? v.includes(want) : String(v) === want; return mm[2] === '=' ? eq : !eq; }
       return true; });
-    el.hidden = !ok;
+    if (el.hidden !== !ok) { el.hidden = !ok; changed = true; }
   });
+  if (changed) {
+    $$('doc-plan').forEach((pl) => pl._refreshAsks?.());
+    $$('.nw-toc a').forEach((a) => { const t = document.getElementById(a.getAttribute('href').slice(1)); if (t) a.hidden = !isActive(t); });
+  }
 }
 
 /* ───────────────────────── decisions: which ones the reader still has to open ───────────────────────── */
@@ -548,19 +565,20 @@ function askPick(ask, ans) {                                                   /
     if (c.type === 'range' || c.matches('select')) return String(v); }
   return '';
 }
-function markSeen(ask) { if (!ask.id || S.seen[ask.id]) return; S.seen[ask.id] = 1; save(); }
+function markSeen(ask) { if (!ask.id || S.seen[ask.id] || !isActive(ask)) return; S.seen[ask.id] = 1; save(); }
 function goToAsk(ask) {
+  if (!isActive(ask)) return;
   closeSheet(); for (let d = ask.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
   ask.closest('doc-plan')?._reveal?.(ask);
   setTimeout(() => { ask.scrollIntoView({ block: 'center', behavior: document.hidden ? 'auto' : 'smooth' }); ask.classList.add('flash'); setTimeout(() => ask.classList.remove('flash'), 1500); }, 30);   // a timer, not rAF: rAF does not run while the tab is hidden
 }
-function nextAsk() { const ans = readAnswers(); const a = $$('doc-ask').find((x) => askTodo(x, ans)); if (!a) return; goToAsk(a); markSeen(a); }   // in page order; the one you land on counts as opened
+function nextAsk() { const ans = readAnswers(); const a = activeAsks().find((x) => askTodo(x, ans)); if (!a) return; goToAsk(a); markSeen(a); }   // in page order; the one you land on counts as opened
 
 /* ───────────────────────── response (the one copy-out) ───────────────────────── */
 function buildResponse() {
   const ans = readAnswers(); const title = ($('h1')?.textContent || document.title).trim();
   const L = [`# Re: ${title}`, ''];
-  const asks = $$('doc-ask'); let nChanged = 0;
+  const asks = activeAsks(); let nChanged = 0;
   if (asks.length) {
     L.push('## Decisions');
     asks.forEach((ask, i) => {
@@ -619,7 +637,7 @@ function openSheet(title, bodyNodes, footerNodes) {
 function openResponse() {
   const r = buildResponse();
   const pre = h('pre', null, r.md);
-  const ans = readAnswers(); const asks = $$('doc-ask'); const nTodo = asks.filter((a) => askTodo(a, ans)).length;
+  const ans = readAnswers(); const asks = activeAsks(); const nTodo = asks.filter((a) => askTodo(a, ans)).length;
   const list = asks.length ? h('div', { class: 'nw-asks' }, h('div', { class: 'ttl' }, 'Decisions', h('b', { class: nTodo ? 'todo' : '' }, nTodo ? `${nTodo} to answer` : 'all answered')),
     asks.map((a, i) => { const st = askChanged(a, ans) ? 'changed' : S.seen[a.id] ? 'kept' : 'todo'; const no = a.closest('doc-claim')?.dataset.no;
       return h('button', { class: 'nw-askrow ' + st, onclick: () => goToAsk(a) }, h('span', { class: 'k' }, String(i + 1)), h('span', { class: 'q' }, askQ(a, i), h('small', null, [no ? `claim ${no}` : '', words(askPick(a, ans), 9)].filter(Boolean).join(' · '))), h('span', { class: 's' }, st === 'todo' ? 'to answer' : st === 'kept' ? 'as proposed' : 'changed')); })) : null;
@@ -633,7 +651,7 @@ function refreshChrome() {
   if (!bar) return;
   const r = buildResponse(); const n = r.nChanged + r.nComments + r.nDrafts;
   const btn = bar.querySelector('.nw-respond'); btn.innerHTML = '';
-  const ans = readAnswers(); const asks = $$('doc-ask'); const nTodo = asks.filter((a) => askTodo(a, ans)).length;
+  const ans = readAnswers(); const asks = activeAsks(); const nTodo = asks.filter((a) => askTodo(a, ans)).length;
   btn.append(r.nAsks || n ? 'Respond' : 'Comment', n ? h('span', { class: 'n' }, String(n)) : (asks.length && !nTodo ? h('span', { class: 'n ok' }, '✓') : ''));
   const nx = bar.querySelector('.nw-next'); nx.hidden = !nTodo; nx.textContent = `${nTodo} to answer ↓`;
   asks.forEach((ask, i) => { const ch = askChanged(ask, ans), todo = askTodo(ask, ans); const kd = ask.getAttribute('kind') || 'decision'; ask.dataset.n = `${kd[0].toUpperCase() + kd.slice(1)} ${i + 1} of ${asks.length}`; ask.classList.toggle('changed', ch); ask.classList.toggle('todo', todo); $$(`.nw-toc a[href="#${CSS.escape(ask.id)}"]`).forEach((a) => { a.classList.toggle('changed', ch); a.classList.toggle('todo', todo); }); });
@@ -650,7 +668,7 @@ function buildToc() {
     else { if (!el.id) el.id = 'ask-' + (items.length + 1); const q = el.querySelector(':scope > p, :scope > h3, :scope > h4')?.textContent.trim() || el.id; items.push({ el, cls: 'ask', text: words(q, 7) }); }
   });
   if (items.filter((i) => i.cls !== 'h3').length < 3) return null;
-  const mk = () => h('nav', { class: 'nw-toc' }, h('div', { class: 'ttl' }, 'Contents'), items.map((it) => h('a', { href: '#' + it.el.id, class: it.cls, onclick: () => closeSheet() }, it.text)));
+  const mk = () => h('nav', { class: 'nw-toc' }, h('div', { class: 'ttl' }, 'Contents'), items.map((it) => h('a', { href: '#' + it.el.id, class: it.cls, hidden: !isActive(it.el), onclick: () => closeSheet() }, it.text)));
   const rail = mk(); rail.classList.add('rail'); document.body.append(rail); document.body.classList.add('has-toc');
   const links = new Map($$('a', rail).map((a) => [a.getAttribute('href').slice(1), a]));
   const io = new IntersectionObserver((ents) => { ents.forEach((en) => { if (en.isIntersecting) { $$('a.on', rail).forEach((a) => a.classList.remove('on')); links.get(en.target.id)?.classList.add('on'); } }); }, { rootMargin: '0px 0px -70% 0px' });
@@ -691,7 +709,7 @@ define('doc-code', (el) => {
     const lineNo = isDiff ? (cls === 'rem' || cls === 'hunk' ? null : lnA - 1) : start + i;
     const tr = h('tr', { class: cls }, h('td', { class: 'ln', 'data-ln': lineNo ?? (oldNo != null ? 'old' + oldNo : '') }, gutter), h('td', { class: 'src', html: codeHtml || ' ' }));
     rows.push(tr);
-    if (cls !== 'hunk') { const ref = lineNo != null ? `L${lineNo}` : `old L${oldNo} (removed)`; const key = `code:${file || el.id || 'snippet'}:${ref}`; const label = () => `${secLabel(el)} › ${file || el.getAttribute('title') || 'code'}:${ref}`; const tdLn = tr.firstChild; tr.dataset.nwT = key; if (S.comments[key]) tr.classList.add('has-comment'); tdLn.title = 'Comment on this line'; tdLn.addEventListener('click', () => openComment({ key, label: label(), anchor: tr, onState: (on) => tr.classList.toggle('has-comment', on) })); }
+    if (cls !== 'hunk') { const ref = lineNo != null ? `L${lineNo}` : `old L${oldNo} (removed)`; const key = `code:${el.dataset.nwCode}:${ref}`; const label = () => `${secLabel(el)} › ${file || el.getAttribute('title') || 'code'}:${ref}`; const tdLn = tr.firstChild; tr.dataset.nwT = key; if (S.comments[key]) tr.classList.add('has-comment'); tdLn.title = 'Comment on this line'; tdLn.addEventListener('click', () => openComment({ key, label: label(), anchor: tr, onState: (on) => tr.classList.toggle('has-comment', on) })); }
     if (lineNo != null && pins[lineNo]) { pins[lineNo].forEach((p) => { rows.push(pinRow(p)); p.remove(); }); delete pins[lineNo]; }
     if (cls === 'rem' && oldPins[oldNo]) { oldPins[oldNo].forEach((p) => { rows.push(pinRow(p)); p.remove(); }); delete oldPins[oldNo]; }
   });
@@ -844,7 +862,7 @@ function textSchema(el) {
   const btn = (txt, fn, cls = '') => h('button', { class: 'nw-btn ' + cls, style: 'padding:5px 9px', onclick: fn }, txt);
   const revert = () => btn('Revert', () => { cur = base; delete S.drafts[id]; editing = false; render(); save(); }, 'danger');
   const render = () => {
-    const changed = cur !== base; const c = h('doc-code', { id: id + '-text' }); c._nw = true;
+    const changed = cur !== base; const c = h('doc-code', { id: id + '-text', 'data-nw-code': el.dataset.nwCode }); c._nw = true;
     if (editing) {
       const ta = h('textarea', { class: 'c-edit', spellcheck: 'false', 'aria-label': label }); ta.value = cur;
       const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 4, window.innerHeight * .7) + 'px'; };
@@ -1198,7 +1216,7 @@ function prepPlans() {
 define('doc-plan', (el) => {
   const all = $$('doc-claim', el); if (!all.length) { errBox(el, ['no <doc-claim> inside'], 'doc-plan'); return; }
   const maxL = Math.max(...all.map((c) => +c.dataset.l)); const st = { depth: null, needs: false };
-  const ownAsk = (c) => !!c.querySelector(':scope > .pl-body > doc-ask');
+  const ownAsk = (c) => activeAsks(c).some((ask) => ask.closest('doc-claim') === c);
   const setOpen = (c, on) => { c.classList.toggle('open', on); c.querySelector(':scope > .pl-body').hidden = !on; c.querySelector(':scope > .pl-row').setAttribute('aria-expanded', String(on)); };
   const openPath = (c) => { for (let p = c; p && p !== el; p = p.parentElement) if (p.tagName === 'DOC-CLAIM') setOpen(p, true); };
   all.forEach((c) => {
@@ -1215,10 +1233,10 @@ define('doc-plan', (el) => {
   // control bar: open the whole tree to one depth, or only where an answer is needed
   const setDepth = (d) => { st.depth = d; st.needs = false; all.forEach((c) => setOpen(c, +c.dataset.l <= d)); paint(); };
   const needsYou = () => { st.needs = true; st.depth = null; all.forEach((c) => setOpen(c, false)); all.filter(ownAsk).forEach(openPath); paint(); };
-  const nAsk = $$('doc-ask', el).length;
+  el._refreshAsks = () => st.needs ? needsYou() : paint();
   const sticky = () => { const walk = (c, top) => { const row = c.querySelector(':scope > .pl-row'); row.style.setProperty('--top', top + 'px'); if (c.classList.contains('open')) claimKids(c).forEach((k) => walk(k, top + row.offsetHeight)); }; claimKids(el).forEach((c) => walk(c, 0)); };
   function paint() {
-    all.forEach((c) => { const meta = c.querySelector(':scope > .pl-row > .pl-meta'); meta.querySelector('.pl-bdg')?.remove(); const n = $$('doc-ask', c).length; if (n) meta.append(h('span', { class: 'pl-bdg' + (ownAsk(c) ? '' : ' deep'), title: ownAsk(c) ? '' : 'inside this claim' }, `${n} decision${n > 1 ? 's' : ''}`)); });
+    all.forEach((c) => { const meta = c.querySelector(':scope > .pl-row > .pl-meta'); meta.querySelector('.pl-bdg')?.remove(); const n = activeAsks(c).length; if (n) meta.append(h('span', { class: 'pl-bdg' + (ownAsk(c) ? '' : ' deep'), title: ownAsk(c) ? '' : 'inside this claim' }, `${n} decision${n > 1 ? 's' : ''}`)); });
     sticky();
   }
   new ResizeObserver(sticky).observe(el);
@@ -1261,6 +1279,16 @@ function upgradeWithin(root) { $$('doc-code, doc-flow, doc-seq, doc-schema, doc-
 
 /* ───────────────────────── boot ───────────────────────── */
 function boot() {
+  loadState();
+  // Assign identities before templates are cloned so opening order cannot change comment keys.
+  let codeNo = 0;
+  function indexCode(root) {
+    $$('doc-code, doc-schema, template', root).forEach((el) => {
+      if (el.tagName === 'TEMPLATE') indexCode(el.content);
+      else el.dataset.nwCode = ++codeNo;
+    });
+  }
+  indexCode(document);
   if (!$('meta[name=viewport]')) document.head.append(h('meta', { name: 'viewport', content: 'width=device-width, initial-scale=1' }));
   $$('body table').forEach((t) => { if (!t.closest('.table-wrap, doc-code, .sc-ent, doc-mock, template, .nw-sheet, doc-ask')) { const w = h('div', { class: 'table-wrap' }); t.replaceWith(w); w.append(t); } });
   prepPlans();
