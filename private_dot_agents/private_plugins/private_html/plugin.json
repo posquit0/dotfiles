@@ -1,10 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "html",
-  "version": "1.1.0",
-  "description": "Standard single-file HTML documents. report: a one-page report read top to bottom, with a sticky table of contents, tables, callouts, code, tabs and mermaid diagrams. slidedeck: a presentation deck with keyboard navigation, TOC overlay and document mode. Use /html:report or /html:slidedeck <topic>.",
+  "version": "1.2.0",
+  "description": "Create a single HTML file. Use /html:report for a scrolling report with a table of contents and diagrams, /html:slidedeck for a presentation with keyboard navigation, or /html:plan for an interactive implementation plan with decisions and comments.",
   "author": {
     "name": "Byungjin Park"
   },
-  "keywords": ["html", "report", "html-report", "document", "handover", "slidedeck", "slides", "presentation"]
+  "license": "MIT",
+  "keywords": ["html", "report", "html-report", "document", "handover", "slidedeck", "slides", "presentation", "plan", "html-plan", "rfc"]
 }
