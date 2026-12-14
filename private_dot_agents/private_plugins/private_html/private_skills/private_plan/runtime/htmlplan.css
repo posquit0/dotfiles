@@ -46,6 +46,17 @@ body > header, body > main, body > footer, body > section, body > article { max-
 
 /* ── type ─────────────────────────────────────────── */
 h1 { font: 500 clamp(28px, 4.4vw, 38px)/1.15 var(--serif); margin: 0 0 12px; text-wrap: balance; }
+.nw-lang { float: right; display: flex; gap: 2px; padding: 3px; margin: 0 0 12px 20px; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; }
+.nw-lang button { font: 550 13px/1.4 var(--sans); padding: 6px 12px; border: 0; border-radius: 7px; color: var(--ink-2); background: transparent; cursor: pointer; }
+.nw-lang button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px var(--line); }
+.nw-lang button:focus-visible { outline: 2px solid var(--accent); }
+html:lang(ko) :is(h1, .pl-claim, doc-ask, .nw-toc, [data-ko]) { word-break: keep-all; overflow-wrap: anywhere; }
+html:lang(ko) h1 { font-family: var(--sans); font-weight: 600; line-height: 1.3; }
+@media (max-width: 680px) {
+  .nw-lang { float: none; width: fit-content; margin: 0 0 16px auto; }
+  .nw-lang button { padding: 9px 14px; }
+}
+@media print { .nw-lang { display: none; } }
 h2 { font: 500 24px/1.25 var(--serif); margin: 48px 0 12px; padding-top: 8px; text-wrap: balance; position: relative; }
 h3 { font-size: 16px; line-height: 1.4; font-weight: 600; margin: 28px 0 8px; }
 h4 { font-size: 14px; font-weight: 550; color: var(--ink-2); margin: 24px 0 6px; }
@@ -372,6 +383,10 @@ doc-ask.todo::before { color: var(--accent); }
 doc-ask.flash { animation: ask-flash 1.5s; } @keyframes ask-flash { 0%, 55% { box-shadow: 0 0 0 2px var(--accent); } }
 
 doc-ask.changed::after { content: "Changed"; position: absolute; top: 14px; right: 16px; font: 550 12px/1 var(--sans); color: var(--accent); }
+html:lang(ko) doc-ask.changed::after { content: "변경함"; }
+html:lang(ko) doc-ask:not([data-n]):not([kind])::before { content: "결정"; }
+html:lang(ko) doc-code[collapsed] .c-head::after { content: "보기 ▾"; }
+@media (max-width: 640px) { html:lang(ko) .cl-row.has-detail::after { content: "열기"; } }
 doc-ask > p:first-of-type { font-weight: 600; font-size: 16px; margin-bottom: 12px; }
 doc-ask label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin: 0 0 6px; border: 1px solid var(--line-2); border-radius: var(--r-sm); cursor: pointer; line-height: 1.4; background: var(--paper); transition: border-color .12s, background .12s; }
 doc-ask label:hover { border-color: var(--ink-3); }

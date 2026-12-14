@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>Scheduled Send Plan</title>
+<title data-ko="예약 발송 계획">Scheduled Send Plan</title>
 <link rel="stylesheet" href="../runtime/htmlplan.css">
 <script src="../runtime/htmlplan.js" defer></script>
 <style data-mock-shared>
@@ -15,12 +15,31 @@
   .ui .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 9px 14px; border-bottom: 1px solid #f3efe6; } .ui .row small { color: #8a8578; } .ui .row .t { color: #b4541f; font-weight: 600; font-size: 13px; } .ui .row .acts { grid-column: 1 / -1; color: #8a8578; font-size: 12.5px; }
   .ui .ok { color: #1f7a52; font-weight: 650; } .ui .bad { color: #b42318; font-weight: 650; } .ui .dim { color: #8a8578; }
 </style>
+<script type="application/json" id="plan-terms">
+{
+  "scheduled": "예약됨",
+  "sending": "발송 중",
+  "sent": "발송 완료",
+  "failed": "발송 실패",
+  "cancelled": "예약 취소",
+  "Saved. Waiting for its time.": "메시지를 저장했습니다. 예약 시각까지 기다립니다.",
+  "The worker holds it.": "워커가 메시지를 처리합니다.",
+  "Moved to Sent.": "메시지를 보낸편지함으로 옮겼습니다.",
+  "Kept, with the error.": "메시지와 오류를 함께 보관합니다.",
+  "Back in Drafts.": "메시지를 임시보관함으로 되돌렸습니다.",
+  "at send_at": "예약 시각",
+  "error": "오류",
+  "Cancel": "취소",
+  "retry ×3": "재시도 ×3",
+  "attempts < 3, 5 minutes apart": "시도 횟수 3회 미만, 5분 간격"
+}
+</script>
 <body>
 
 <header>
-  <h1>Scheduling Sent Messages in PostBox</h1>
+  <h1 data-ko="PostBox 메시지 예약 발송">Scheduling Sent Messages in PostBox</h1>
   <doc-changes new="5" changed="4"></doc-changes>
-  <details class="thread"><summary>Why · 2 requests</summary>
+  <details class="thread"><summary data-ko="배경 · 요청 2건">Why · 2 requests</summary>
     <doc-quote via="prompt" from="the user">add send later to the composer. I need to be able to cancel it, and it must never go out early</doc-quote>
     <doc-quote via="doc" from="support notes">people write replies at night and do not want them to arrive at night</doc-quote>
   </details>
@@ -31,7 +50,7 @@
 
 <!-- ═════ 1 ═════ -->
 <doc-claim>
-  <p>The user can pick a time in the composer.</p>
+  <p data-ko="사용자는 작성 화면에서 발송 시각을 선택할 수 있습니다.">The user can pick a time in the composer.</p>
   <doc-mock frame="none" w="440"><template>
 <div class="ui">
   <div class="ln">To <b>dana@example.com</b></div>
@@ -40,12 +59,12 @@
   <div class="menu" data-ref="menu"><div>Tomorrow morning <span class="dim">· 8:00</span></div><div class="on">Monday morning <span class="dim">· 8:00</span></div><div>Pick a date and time…</div></div>
   <div class="ft"><span class="btn pri">Send</span><span class="btn" data-ref="later">Send later ▾</span></div>
 </div></template>
-    <doc-pin ref="later" title="New button">Send is unchanged.</doc-pin>
+    <doc-pin ref="later" title="New button" data-ko-title="새 버튼" data-ko="기존 ‘Send’ 버튼은 그대로 둡니다.">Send is unchanged.</doc-pin>
   </doc-mock>
 
   <doc-claim>
-    <p>“Send later” saves the message with a time. It does not send.</p>
-    <doc-calls title="Scheduling" caption="Tap the second call to open its code.">
+    <p data-ko="‘Send later’를 누르면 메시지와 발송 시각을 저장합니다. 바로 발송하지 않습니다.">“Send later” saves the message with a time. It does not send.</p>
+    <doc-calls title="Scheduling" data-ko-title="발송 예약" caption="Tap the second call to open its code." data-ko-caption="두 번째 호출을 누르면 코드가 열립니다.">
 <script type="text/plain">
 ~ <Composer/>                                  @ web/src/composer/Composer.tsx:41
 +   <**SendLaterMenu**/>                       @ web/src/composer/SendLaterMenu.tsx:12
@@ -58,7 +77,7 @@
     </doc-calls>
     <doc-claim at="server/src/scheduled/routes.ts:18">
       <p><b>routes.ts:18</b> · createScheduled()</p>
-      <doc-code title="routes.ts · sketch" lang="ts">
+      <doc-code title="routes.ts · sketch" data-ko-title="routes.ts · 초안" lang="ts">
 <script type="text/plain">
 export async function createScheduled(req: Request) {
   const session = requireSession(req)
@@ -73,8 +92,8 @@ export async function createScheduled(req: Request) {
   </doc-claim>
 
   <doc-claim>
-    <p>The server sets the owner and the status. The client cannot.</p>
-    <doc-code title="build.ts · sketch" lang="ts" hl="4-5">
+    <p data-ko="서버만 메시지 소유자와 상태를 지정할 수 있습니다.">Only the server can set the message owner and status.</p>
+    <doc-code title="build.ts · sketch" data-ko-title="build.ts · 초안" lang="ts" hl="4-5">
 <script type="text/plain">
 export function buildScheduled(body: Body, session: Session): Scheduled {
   return {
@@ -87,13 +106,13 @@ export function buildScheduled(body: Body, session: Session): Scheduled {
   }
 }
 </script>
-      <doc-pin line="5" title="From the session, never from the body"></doc-pin>
+      <doc-pin line="4" title="Owner ID from the session" data-ko-title="세션에서 가져온 소유자 ID"></doc-pin>
     </doc-code>
   </doc-claim>
 
   <doc-claim>
-    <p>A user can hold 50 scheduled messages at most.</p>
-    <doc-code title="limits.ts · sketch" lang="ts">
+    <p data-ko="사용자 한 명당 메시지를 최대 50건까지 예약할 수 있습니다.">A user can hold 50 scheduled messages at most.</p>
+    <doc-code title="limits.ts · sketch" data-ko-title="limits.ts · 초안" lang="ts">
 <script type="text/plain">
 export async function assertUnderLimit(userId: string) {
   if (await store.countScheduled(userId) >= 50) throw new LimitError(50)
@@ -101,11 +120,11 @@ export async function assertUnderLimit(userId: string) {
 </script>
     </doc-code>
     <doc-ask id="limit">
-      <p>How many scheduled messages per user?</p>
+      <p data-ko="사용자 한 명당 메시지를 몇 건까지 예약할 수 있나요?">How many scheduled messages per user?</p>
       <div class="opts-row">
-        <label><input type="radio" name="limit" value="50" checked> 50</label>
-        <label><input type="radio" name="limit" value="500"> 500</label>
-        <label><input type="radio" name="limit" value="none"> No limit</label>
+        <label><input type="radio" name="limit" value="50" checked> <span data-ko="50건">50</span><small data-ko="대량 예약을 제한합니다.">Limits large batches.</small></label>
+        <label><input type="radio" name="limit" value="500"> <span data-ko="500건">500</span><small data-ko="사용자별로 더 많은 저장 공간이 필요할 수 있습니다.">Can use more space per user.</small></label>
+        <label><input type="radio" name="limit" value="none"> <span data-ko="제한 없음">No limit</span><small data-ko="사용자별 제한을 제거합니다.">Removes the per-user limit.</small></label>
       </div>
     </doc-ask>
   </doc-claim>
@@ -113,19 +132,19 @@ export async function assertUnderLimit(userId: string) {
 
 <!-- ═════ 2 ═════ -->
 <doc-claim>
-  <p>The user sees and changes scheduled messages in one list.</p>
+  <p data-ko="사용자는 한 목록에서 예약 메시지를 확인하고 수정할 수 있습니다.">The user can review and edit scheduled messages in one list.</p>
   <doc-mock frame="none" w="440"><template>
 <div class="ui">
   <div class="hd">Scheduled <small>2</small></div>
   <div class="row"><b>Notes from today</b><span class="t">Mon 8:00</span><small>to dana@example.com</small><span></span><span class="acts" data-ref="acts">Edit · Send now · Cancel</span></div>
   <div class="row"><b>Invoice for March</b><span class="t">Apr 1, 9:30</span><small>to billing@example.com</small></div>
 </div></template>
-    <doc-pin ref="acts" anchor="r" offset="14,0" title="Three actions">See 2.2.</doc-pin>
+    <doc-pin ref="acts" anchor="r" offset="14,0" title="Three actions" data-ko-title="세 가지 작업" data-ko="2.2항을 참고하세요.">See 2.2.</doc-pin>
   </doc-mock>
 
   <doc-claim>
-    <p>A new folder lists them, soonest first.</p>
-    <doc-calls title="The list" caption="One query. It reads only this user's rows.">
+    <p data-ko="새 폴더는 발송 시각이 빠른 메시지부터 표시합니다.">A new folder lists messages in order of send time.</p>
+    <doc-calls title="The list" data-ko-title="예약 목록" caption="One query. It reads only this user's rows." data-ko-caption="쿼리 한 번으로 해당 사용자의 레코드만 조회합니다.">
 <script type="text/plain">
 ~ <Sidebar/>                                   @ web/src/nav/Sidebar.tsx:30
 +   <**ScheduledFolder**/>                     @ web/src/scheduled/ScheduledFolder.tsx:14
@@ -137,8 +156,8 @@ export async function assertUnderLimit(userId: string) {
   </doc-claim>
 
   <doc-claim>
-    <p>Three actions work on a message until it starts to send.</p>
-    <doc-calls title="Actions" caption="Each one checks the status first.">
+    <p data-ko="발송을 시작하기 전까지 수정, 즉시 발송, 취소가 가능합니다.">Before dispatch, users can edit, send now or cancel.</p>
+    <doc-calls title="Actions" data-ko-title="메시지 작업" caption="Each one checks the status first." data-ko-caption="각 작업을 시작하기 전에 메시지 상태를 확인합니다.">
 <script type="text/plain">
 + <**ScheduledRow**/>                          @ web/src/scheduled/ScheduledRow.tsx:9
 +   Edit → PATCH /api/scheduled/:id            @ server/src/scheduled/routes.ts:48
@@ -151,8 +170,8 @@ export async function assertUnderLimit(userId: string) {
 
 <!-- ═════ 3 ═════ -->
 <doc-claim>
-  <p>A message is sent only at its time. A failed send is kept.</p>
-  <doc-machine name="msg" caption="Dashed green is proposed.">
+  <p data-ko="예약 시각이 되어야 메시지를 발송합니다. 발송에 실패한 메시지는 보관합니다.">The worker waits until the send time and keeps failed messages.</p>
+  <doc-machine name="msg" caption="Green dashes show new transitions." data-ko-caption="녹색 점선은 새로 제안한 상태 전이를 나타냅니다.">
 <script type="text/plain">
 machine msg initial scheduled
 state scheduled   # Saved. Waiting for its time.
@@ -179,8 +198,8 @@ failed    -cancel-> cancelled : Cancel
   </doc-machine>
 
   <doc-claim>
-    <p>A worker claims due messages once a minute.</p>
-    <doc-calls title="The worker" caption="The existing send function is called, not changed.">
+    <p data-ko="워커가 1분마다 발송 시각이 된 메시지를 선점합니다.">A worker claims due messages once a minute.</p>
+    <doc-calls title="The worker" data-ko-title="발송 워커" caption="The worker uses the existing send function." data-ko-caption="기존 발송 함수를 그대로 호출합니다.">
 <script type="text/plain">
 + **runScheduledSends**()                      @ server/src/scheduled/worker.ts:12
 +   **claimDue**(now, 100)                     @ server/src/scheduled/store.ts:58
@@ -191,7 +210,7 @@ failed    -cancel-> cancelled : Cancel
     </doc-calls>
     <doc-claim at="server/src/scheduled/store.ts:58">
       <p><b>store.ts:58</b> · claimDue()</p>
-      <doc-code title="store.ts · sketch" lang="sql">
+      <doc-code title="store.ts · sketch" data-ko-title="store.ts · 초안" lang="sql">
 <script type="text/plain">
 UPDATE scheduled_messages SET status = 'sending'
 WHERE id IN (
@@ -202,14 +221,14 @@ WHERE id IN (
 )
 RETURNING *;
 </script>
-        <doc-pin line="6" title="Two workers never claim the same row"></doc-pin>
+        <doc-pin line="6" title="Two workers never claim the same row" data-ko-title="동일한 레코드의 중복 선점 방지"></doc-pin>
       </doc-code>
     </doc-claim>
   </doc-claim>
 
   <doc-claim>
-    <p>Cancel wins if it lands before the worker's claim.</p>
-    <doc-code title="store.ts · sketch" lang="sql">
+    <p data-ko="워커가 메시지를 선점하기 전에 취소 요청이 도착하면 발송을 취소합니다.">The user can cancel a message until the worker claims it.</p>
+    <doc-code title="store.ts · sketch" data-ko-title="store.ts · 초안" lang="sql">
 <script type="text/plain">
 UPDATE scheduled_messages SET status = 'cancelled'
 WHERE id = $1 AND user_id = $2 AND status IN ('scheduled', 'failed')
@@ -219,36 +238,36 @@ RETURNING id;   -- no row back: too late, tell the user
   </doc-claim>
 
   <doc-claim>
-    <p>A failed send is tried again, then left for the user.</p>
-    <doc-calls title="Retry" caption="The same worker picks it up.">
+    <p data-ko="발송에 실패하면 자동으로 재시도합니다. 이후에는 사용자가 직접 처리합니다.">The worker retries first. The user can then retry manually.</p>
+    <doc-calls title="Retry" data-ko-title="재시도" caption="The same worker picks it up." data-ko-caption="같은 워커가 재시도도 처리합니다.">
 <script type="text/plain">
 ~ runScheduledSends()                          @ server/src/scheduled/worker.ts:12
 ?   claimRetries(now)                          @ server/src/scheduled/store.ts:96   -- attempts < 3, 5 minutes apart
 </script>
     </doc-calls>
     <doc-ask id="retry">
-      <p>Should a failed send retry on its own?</p>
-      <label><input type="radio" name="retry" value="3" checked> Yes, 3 times, 5 minutes apart</label>
-      <label><input type="radio" name="retry" value="no"> No <small>the user presses “Try again”</small></label>
+      <p data-ko="발송에 실패하면 자동으로 재시도할까요?">Do we retry failed sends automatically?</p>
+      <label><input type="radio" name="retry" value="3" checked> <span data-ko="예, 5분 간격으로 3회 재시도합니다.">Yes, 3 times, 5 minutes apart</span></label>
+      <label><input type="radio" name="retry" value="no"> <span data-ko="아니요">No</span> <small data-ko="사용자가 ‘Try again’을 누릅니다.">the user presses “Try again”</small></label>
     </doc-ask>
   </doc-claim>
 </doc-claim>
 
 <!-- ═════ 4 ═════ -->
 <doc-claim>
-  <p>The user is told when a scheduled message fails.</p>
+  <p data-ko="예약 발송에 실패하면 사용자에게 알립니다.">PostBox notifies the user if a scheduled send fails.</p>
   <doc-mock frame="none" w="400"><template>
 <div class="ui"><div class="row"><span><span class="bad">Not sent</span> · Notes from today</span><span class="dim">8:16</span><small>We tried 3 times. It is in Scheduled.</small></div></div></template>
   </doc-mock>
   <doc-ask id="notify">
-    <p>How is the user told?</p>
-    <label><input type="radio" name="notify" value="app" checked> In the app only</label>
-    <label><input type="radio" name="notify" value="both"> In the app and by email <small>adds one template</small></label>
-    <label><input type="radio" name="notify" value="none"> Not at all <small>claim 4 goes</small></label>
+    <p data-ko="사용자에게 어떻게 알릴까요?">How do we notify the user?</p>
+    <label><input type="radio" name="notify" value="app" checked> <span data-ko="앱으로만 알립니다.">In the app only</span></label>
+    <label><input type="radio" name="notify" value="both"> <span data-ko="앱과 이메일로 알립니다.">In the app and by email</span> <small data-ko="템플릿 하나를 추가합니다.">adds one template</small></label>
+    <label><input type="radio" name="notify" value="none"> <span data-ko="알리지 않습니다.">Not at all</span> <small data-ko="4번 항목을 삭제합니다.">claim 4 goes</small></label>
   </doc-ask>
   <doc-claim>
-    <p>The last failed try adds one notification.</p>
-    <doc-calls title="Notify" caption="Uses the notifications that exist today.">
+    <p data-ko="마지막 시도까지 실패하면 알림을 한 건 생성합니다.">The last failed try adds one notification.</p>
+    <doc-calls title="Notify" data-ko-title="알림" caption="Uses the notifications that exist today." data-ko-caption="기존 알림 기능을 사용합니다.">
 <script type="text/plain">
 ~ markFailed(id, error)                        @ server/src/scheduled/store.ts:82
 +   if (attempts >= 3) notify(userId, …)       @ server/src/notify/notify.ts:15
@@ -259,8 +278,8 @@ RETURNING id;   -- no row back: too late, tell the user
 
 <!-- ═════ shared · not changing ═════ -->
 <doc-claim aux="shared">
-  <p>Shared: one new table.</p>
-  <doc-schema id="table" lang="sql" title="migrations/0042_scheduled_messages.sql" caption="Times are stored in UTC.">
+  <p data-ko="공통으로 사용할 테이블 하나를 추가합니다.">We add one shared table.</p>
+  <doc-schema id="table" lang="sql" title="migrations/0042_scheduled_messages.sql" caption="The table uses UTC for all times." data-ko-caption="시각은 UTC로 저장합니다.">
 <script type="text/plain">
 CREATE TABLE scheduled_messages (
   id          uuid PRIMARY KEY,
@@ -277,18 +296,18 @@ CREATE INDEX scheduled_due ON scheduled_messages (status, send_at);
 </script>
   </doc-schema>
   <doc-ask id="keep">
-    <p>How long do sent and cancelled rows stay?</p>
-    <label><input type="radio" name="keep" value="30" checked> 30 days, then deleted</label>
-    <label><input type="radio" name="keep" value="forever"> Forever</label>
+    <p data-ko="발송하거나 취소한 메시지의 레코드를 얼마나 오래 보관할까요?">How long do sent and cancelled rows stay?</p>
+    <label><input type="radio" name="keep" value="30" checked> <span data-ko="30일 후 삭제합니다.">30 days, then deleted</span></label>
+    <label><input type="radio" name="keep" value="forever"> <span data-ko="계속 보관합니다.">Forever</span></label>
   </doc-ask>
 </doc-claim>
 
 <doc-claim aux="scope">
-  <p>Not changing: normal send, drafts, the mail provider.</p>
+  <p data-ko="일반 발송, 임시 저장, 메일 서비스 제공업체는 그대로 유지합니다.">Normal sends, drafts and the mail provider stay the same.</p>
   <ul>
-    <li><code>sendMessage()</code> is called as it is.</li>
-    <li>Drafts keep their own table.</li>
-    <li>No recurring sends. One message, one time.</li>
+    <li><code>sendMessage()</code><span data-ko=" 함수는 그대로 유지합니다."> stays the same.</span></li>
+    <li data-ko="임시 저장한 메시지는 기존 테이블에 보관합니다.">Drafts keep their own table.</li>
+    <li data-ko="반복 발송은 지원하지 않습니다. 메시지 한 건당 한 번만 예약합니다.">No recurring sends. One message, one time.</li>
   </ul>
 </doc-claim>
 
