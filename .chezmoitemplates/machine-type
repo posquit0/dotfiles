@@ -10,7 +10,7 @@
 {{-   if $is_codespaces }}
 {{-     $machineType = "virtual" }}
 {{-   else }}
-{{-     $machineType = (output "hostnamectl" "--json=short" | mustFromJson).Chassis }}
+{{-     $machineType = output "sh" "-c" "hostnamectl chassis 2>/dev/null || true" | trim | default "virtual" }}
 {{-   end }}
 {{- else if eq .chezmoi.os "windows" }}
 {{-   $machineType = (output "powershell.exe" "-NoProfile" "-NonInteractive" "-Command" "if ((Get-CimInstance -Class Win32_Battery | Measure-Object).Count -gt 0) { Write-Output 'laptop' } else { Write-Output 'desktop' }") | trim }}
