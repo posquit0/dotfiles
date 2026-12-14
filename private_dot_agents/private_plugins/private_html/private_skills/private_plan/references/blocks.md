@@ -1,10 +1,38 @@
 # Blocks
 
-Every block's **source text goes in `<script type="text/plain">…</script>` as its first child**. Inside it `<`, `>` and generics are safe. Without it the first stray `<` cuts the block short, and pack reports an error.
+For inline code, schemas, drafts and diagram definitions, put **`<script type="text/plain">…</script>` first inside the block**. This protects angle brackets and generics. Mockups use `<template>`. Write prose and form controls as ordinary HTML.
 
 One convention runs through the line-based blocks: start a line with **`+`** for added or proposed, **`-`** for removed, **`~`** for changed.
 
 Everything the reader can see is a comment target: claims, code lines, call rows, arrows, `data-ref` elements in mockups, quotes, notes, list items. You write nothing for that.
+
+## Bilingual text
+
+Write one tree in Simplified Technical English and Simplified Technical Korean. The runtime adds a language switch when it finds `h1[data-ko]`. Every load starts in English. Use `<html lang="en">` and keep English in the markup.
+
+```html
+<title data-ko="예약 발송 계획">Scheduled Send Plan</title>
+<h1 data-ko="PostBox 메시지 예약 발송">Scheduling Sent Messages in PostBox</h1>
+<p data-ko="워커가 발송 시각을 확인합니다.">The worker reads the send time.</p>
+<li><code>sendMessage()</code><span data-ko=" 함수는 그대로 유지합니다."> stays the same.</span></li>
+<doc-pin line="9" title="Existing route table" data-ko-title="기존 라우팅 테이블"></doc-pin>
+```
+
+- Put `data-ko` only on elements that contain plain text. Wrap each text fragment in a `span` if its parent also contains markup or controls. Keep the same inputs in both languages.
+- Pair `title`, `caption` or `label` on custom elements with `data-ko-title`, `data-ko-caption` or `data-ko-label` for translated prose. Keep source quotes, UI literals, code, file paths, IDs, field names and values intact.
+- For diagram text, add one JSON object with `id="plan-terms"` before `<body>`. Match each complete English display string exactly, including punctuation. Keep labels short in both languages so they fit the same diagram. Translate labels, notes and state descriptions only. Keep identifiers and connections in the diagram source unchanged.
+
+```html
+<script type="application/json" id="plan-terms">
+{
+  "Batch subnet": "배치 서브넷",
+  "Route table": "라우팅 테이블",
+  "Back in Drafts.": "메시지를 임시보관함으로 되돌렸습니다."
+}
+</script>
+```
+
+The snippets below focus on individual blocks. Use the [product](../examples/scheduled-send.html) and [Terraform](../examples/terraform-network.html) examples for complete bilingual pages.
 
 ## `doc-plan` and `doc-claim`
 
@@ -150,20 +178,22 @@ export async function assertUnderLimit(userId: string) {
 
 ## `doc-ask` — a decision
 
+Include 0–5 decisions per plan. Omit this block when the design has no open choices. Name the cost or consequence of each option where it matters.
+
 ```html
 <doc-ask id="retry">
-  <p>Should a failed send retry on its own?</p>
-  <label><input type="radio" name="retry" value="3" checked> Yes, 3 times, 5 minutes apart</label>
-  <label><input type="radio" name="retry" value="no"> No <small>the user presses “Try again”</small></label>
+  <p data-ko="발송에 실패하면 자동으로 재시도할까요?">Do we retry failed sends automatically?</p>
+  <label><input type="radio" name="retry" value="3" checked> <span data-ko="예, 5분 간격으로 3회 재시도합니다.">Yes, 3 times, 5 minutes apart</span></label>
+  <label><input type="radio" name="retry" value="no"> <span data-ko="아니요">No</span> <small data-ko="사용자가 ‘Try again’을 누릅니다.">the user presses “Try again”</small></label>
 </doc-ask>
-<div data-if="retry=no"><doc-note tone="warn">Then claim 4 fires on the first failure.</doc-note></div>
+<div data-if="retry=no"><doc-note tone="warn" data-ko="처음 실패했을 때 바로 알립니다.">The first failure triggers the notification.</doc-note></div>
 ```
 
 - It is a form. Radios pick one; checkboxes with one `name` pick several; `<textarea name>` and `<input type=text name>` take text; `<input type=range name min max value>` is a scale; `<ol class="rank" data-name="x"><li data-value="a">` is drag to rank. `<div class="opts-row">` lays short options side by side.
 - The first `<p>` is the question, 15 words at most.
-- **`checked` is your recommendation.** It gets a “suggested” tag, and “I changed nothing” is then a full answer. Never leave a radio group without one.
+- **`checked` is your recommendation.** Select one default per radio group. A default does not imply approval.
 - Control names must be unique on the page.
-- `data-if="name=value"` (`!=`, `~` contains, `&&`) on any element shows it only under that answer. Use it for consequences.
+- `data-if="name=value"` (`!=`, `~` contains, `&&`) shows an element only under that answer. Inactive decisions drop out of counts, navigation and the response. Closing a claim keeps its decisions active.
 
 ## `doc-quote` — who asked, in their words
 
@@ -180,12 +210,12 @@ export async function assertUnderLimit(userId: string) {
 
 `<doc-note tone="info|warn|risk|ok|idea"><strong>Risk</strong> One or two sentences.</doc-note>`. Use it under an exhibit for a risk the reader should weigh.
 
-## Also in the runtime
+## `doc-flow` — topology and dependencies
 
-Reach for these only when nothing above fits.
+Use one diagram per relationship. For **Before** and **After**, keep the same node names and positions or mark the changes in one diagram. Define `id = Label / optional detail`, place nodes in a grid or let the runtime arrange them, then draw `from -> to : label`. Keep to 12 nodes and 2–3 columns.
 
 ```html
-<doc-flow caption="Two stores feed one function.">       <!-- parts and how they connect; ≤ 12 nodes, 2–3 columns -->
+<doc-flow caption="The worker claims rows from the same table." data-ko-caption="워커가 같은 테이블에서 레코드를 선점합니다.">
 <script type="text/plain">
 api  = API / routes.ts
 db   = scheduled_messages [db]
@@ -196,7 +226,13 @@ api -> db : insert
 wk -> db : claim
 </script>
 </doc-flow>
+```
 
+For Terraform, separate traffic paths from resource dependencies. In the second diagram, draw arrows from each resource to the resource that consumes its ID. Pair the diagram with a separate `doc-code lang="hcl"` claim. Show expected plan counts, a test after deployment, and what a rollback would remove. Label sample output and mark proposed HCL as a sketch.
+
+## Also in the runtime
+
+```html
 <doc-tree caption="One new folder.">                       <!-- which files exist -->
 <script type="text/plain">
 server/src/
@@ -217,11 +253,11 @@ For a few steps in order, use plain cards: `<div class="cols"><div class="card">
 ## pack.mjs
 
 ```
-node runtime/pack.mjs plan.html [--root <repo>]… [-o out.html] [--lint-only] [--artifact] [--quiet]
+node runtime/pack.mjs plan.src.html [--root <repo>]… [-o out.html] [--lint-only] [--artifact] [--quiet]
 ```
 
-- Lints every block with the same parsers the browser uses, and the shape of the tree.
-- Fills `src=` blocks and call-row excerpts from `--root` (or from git with `ref=`). With several `--root`s it looks in each in order, then beside the page. It reads nothing outside those folders, refuses files that look like they hold a secret, and ends by listing every file whose code is now inside the page. Check that list before you publish or share.
-- Inlines the runtime and local images. Writes `plan.packed.html`.
-- `--artifact` also writes `plan.artifact.html`, the page without its own `<html>` and `<body>`, for a host that adds them.
-- Errors stop the write. Warnings are budgets for words and phone width: fix them or accept them knowingly.
+- Pack `plan.src.html` to get `plan.html`. An input named `plan.html` produces `plan.packed.html`. Use `-o` to choose another output. Keep the source, output and optional artifact in distinct files. Edit and repack the source.
+- `--lint-only` runs the checks without writing output. Errors stop the build. Review warnings for missing excerpts, language and phone layout. Check the embedded file list and the page for sensitive content before sharing.
+- For `src` and call excerpts, the packer searches the `--root` directories in order, then the source page's folder. With no `--root`, it uses that folder. Set `ref="<sha>"` on the block to read only from that Git revision, with paths relative to each root. A missing revision or required source is an error. A missing call target at a valid revision produces a warning and no excerpt.
+- The packer inlines the runtime and local assets. Check for external URLs and assets left as links before offline delivery. `--artifact` also writes `plan.artifact.html` for a host that supplies the document wrapper.
+- The packed file carries `generator="html:plan"`, `html-plan-version` and `html-plan-revision` metadata. Where local storage is available, the browser saves answers, comments, draft edits and strikes by path, title and revision. Copy feedback before replacing a plan. A new revision starts a separate review.

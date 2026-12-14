@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title data-ko="프라이빗 서브넷 추가 계획">Private Subnet Plan</title>
+<link rel="stylesheet" href="../runtime/htmlplan.css">
+<script src="../runtime/htmlplan.js" defer></script>
+<script type="application/json" id="plan-terms">
+{
+  "App subnet": "앱 서브넷",
+  "Batch subnet": "배치 서브넷",
+  "Route table": "라우팅 테이블",
+  "NAT gateway": "NAT 게이트웨이",
+  "Association": "서브넷 연결"
+}
+</script>
+<body>
+<header>
+  <h1 data-ko="예제 VPC에 배치용 서브넷 추가">Batch Subnet in the Demo VPC</h1>
+  <doc-changes new="1"></doc-changes>
+  <details class="thread">
+    <summary data-ko="배경 · 가상 네트워크 예제">Why · fictional network example</summary>
+    <p data-ko="배치 작업에 별도 IP 주소 대역이 필요합니다. 예제 VPC의 주소 대역은 10.42.0.0/16입니다.">Batch jobs need a separate range of IP addresses. The demo VPC uses 10.42.0.0/16.</p>
+  </details>
+</header>
+<main>
+<doc-plan>
+<doc-claim>
+  <p data-ko="배치 서브넷과 앱 서브넷이 같은 NAT 게이트웨이를 사용합니다.">The batch and app subnets use the same NAT gateway.</p>
+  <doc-flow id="network" caption="Before the change, only the app subnet uses this route table." data-ko-caption="변경 전에는 앱 서브넷만 이 라우팅 테이블을 사용합니다.">
+<script type="text/plain">
+app = App subnet / 10.42.10.0/24
++ batch = Batch subnet / 10.42.20.0/24 [green]
+routes = Route table
+nat = NAT gateway / us-east-1a
+app -> routes
++ batch -> routes
+routes -> nat : 0.0.0.0/0
+</script>
+  </doc-flow>
+  <doc-note data-ko="게이트웨이를 공유하면 새 게이트웨이 비용이 들지 않습니다. 이 게이트웨이에 장애가 발생하면 두 서브넷 모두 인터넷에 연결할 수 없습니다.">We avoid the cost of a second gateway. If the shared gateway fails, both subnets lose internet access.</doc-note>
+  <doc-note tone="warn" data-ko="계획을 적용하기 전에 10.42.20.0/24가 기존 서브넷과 겹치지 않는지 확인하세요.">Before you apply the plan, make sure 10.42.20.0/24 does not overlap an existing subnet.</doc-note>
+
+  <doc-claim>
+    <p data-ko="Terraform은 두 리소스의 ID로 서브넷과 라우팅 테이블을 연결합니다.">Terraform needs both IDs to associate the subnet with the table.</p>
+    <doc-flow id="dependencies" caption="Each arrow points to the resource that needs the ID." data-ko-caption="화살표는 ID를 참조하는 리소스를 가리킵니다.">
+<script type="text/plain">
+vpc = VPC / aws_vpc.demo
++ batch = Batch subnet / aws_subnet.batch [green]
+routes = Route table / aws_route_table.nat
++ link = Association [green]
+| vpc   | routes |
+| batch | link   |
+vpc -> batch : vpc_id
+vpc -> routes : vpc_id
+batch -> link : subnet_id
+routes -> link : route_table_id
+</script>
+    </doc-flow>
+  </doc-claim>
+
+  <doc-claim>
+    <p data-ko="새 Terraform 파일은 서브넷 하나와 라우팅 테이블 연결 하나를 정의합니다.">One Terraform file adds a subnet and its route table association.</p>
+    <doc-code title="batch.tf · sketch" data-ko-title="batch.tf · 초안" lang="hcl" hl="8-9">
+<script type="text/plain">
+resource "aws_subnet" "batch" {
+  vpc_id            = aws_vpc.demo.id
+  cidr_block        = "10.42.20.0/24"
+  availability_zone = "us-east-1a"
+}
+
+resource "aws_route_table_association" "batch" {
+  subnet_id      = aws_subnet.batch.id
+  route_table_id = aws_route_table.nat.id
+}
+</script>
+      <doc-pin line="9" title="Existing route table" data-ko-title="기존 라우팅 테이블"></doc-pin>
+    </doc-code>
+  </doc-claim>
+</doc-claim>
+
+<doc-claim>
+  <p data-ko="Terraform은 기존 리소스를 변경하지 않고 리소스 두 개만 추가합니다.">Terraform adds two resources and leaves all existing resources intact.</p>
+  <doc-mock frame="terminal" w="460" caption="Stop if the plan differs from this example." data-ko-caption="계획이 이 예제와 다르면 적용을 중단하세요."><template>$ terraform plan
+<span class="g">+ aws_subnet.batch
++ aws_route_table_association.batch</span>
+Plan: 2 to add, 0 to change, 0 to destroy.</template></doc-mock>
+  <doc-note data-ko="적용 후 두 서브넷의 라우팅 테이블 ID가 같은지 확인하세요. Terraform 계획을 다시 실행하면 변경 사항이 없어야 합니다.">After you apply the plan, make sure both subnets use the same route table ID. Run the plan again. Expect no changes.</doc-note>
+
+  <doc-claim>
+    <p data-ko="롤백하면 새 연결과 빈 배치 서브넷만 삭제합니다.">Rollback removes only the new association and the empty batch subnet.</p>
+    <doc-mock frame="terminal" w="460" caption="Revert batch.tf and review the plan before you apply it." data-ko-caption="batch.tf 추가를 되돌리고 적용 전에 계획을 검토하세요."><template>$ terraform plan
+<span class="r">- aws_route_table_association.batch
+- aws_subnet.batch</span>
+Plan: 0 to add, 0 to change, 2 to destroy.</template></doc-mock>
+    <doc-note tone="warn" data-ko="배치 서브넷에 네트워크 인터페이스가 남아 있으면 롤백을 중단하세요.">If the batch subnet still has network interfaces, stop the rollback.</doc-note>
+  </doc-claim>
+</doc-claim>
+
+<doc-claim aux="scope">
+  <p data-ko="앱 트래픽은 기존 경로를 그대로 사용합니다.">App traffic keeps its current route.</p>
+  <ul>
+    <li data-ko="앱 서브넷과 기존 라우팅 테이블의 연결은 유지합니다.">The app subnet keeps its route table association.</li>
+    <li data-ko="이번 변경에는 배치 작업 배포가 포함되지 않습니다.">This change does not deploy batch jobs.</li>
+  </ul>
+</doc-claim>
+</doc-plan>
+</main>
+</body>
+</html>
