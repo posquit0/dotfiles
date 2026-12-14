@@ -3,9 +3,45 @@
 
 ## Getting Started
 
+### Install and apply
+
+Install Git. If [chezmoi](https://www.chezmoi.io/) is on your `PATH`, make
+sure it's version 2.50.0 or later. Otherwise, `install.sh` uses `curl` or
+`wget` to install it in `~/.local/bin`.
+
+Applying these dotfiles requires GnuPG and the private key for the recipient
+in [`.chezmoi.toml.tmpl`](.chezmoi.toml.tmpl). Without the key, you can
+[initialize without applying](#initialize-without-applying). The setup scripts
+also use Git LFS, Vim, Neovim, and tmux.
+
 ```sh
-$ chezmoi init --apply https://github.com/posquit0/dotfiles.git
+git clone https://github.com/posquit0/dotfiles.git "$HOME/.local/share/chezmoi"
+cd "$HOME/.local/share/chezmoi"
+./install.sh
 ```
+
+If you already have a checkout, run `./install.sh` from its root. The script
+initializes Git submodules recursively and runs `chezmoi init --apply` using
+that checkout.
+
+If chezmoi is already installed, you can also start from scratch with one command.
+
+```sh
+chezmoi init --apply https://github.com/posquit0/dotfiles.git
+```
+
+### Initialize without applying
+
+To generate the chezmoi configuration without decrypting files or running setup
+scripts, run this from the repository root with chezmoi on your `PATH`.
+
+```sh
+chezmoi init --source="$PWD"
+```
+
+Linux containers can initialize without systemd. If `hostnamectl` is missing
+or can't determine the chassis type, the template sets `machine.type` to
+`virtual`. If an older checkout failed at this step, update it before retrying.
 
 ## Comparing dotfiles
 
