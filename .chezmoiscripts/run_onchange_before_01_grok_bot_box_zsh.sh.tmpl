@@ -1,0 +1,29 @@
+#!/bin/bash
+
+set -eufo pipefail
+
+# Static Zsh 5.8 from romkatv/zsh-bin. No sudo, and -e no does not edit
+# /etc/shells. See docs/grok-bot-box-zsh.md.
+
+{{ if not .machine.grok_bot_box -}}
+exit 0
+{{ else -}}
+if [ "$(uname -s)" != "Linux" ] || [ "$(id -un)" != "box" ] || [ "$HOME" != "/home/box" ]; then
+  echo "[+] Not the Grok Bot box; not installing zsh."
+  exit 0
+fi
+
+zsh_bin="${HOME}/.local/bin/zsh"
+if [ -x "$zsh_bin" ]; then
+  echo "[+] zsh already installed ($("$zsh_bin" --version))"
+  exit 0
+fi
+
+mkdir -p "${HOME}/.local"
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+curl -fsSL -o "$tmpdir/install" https://raw.githubusercontent.com/romkatv/zsh-bin/master/install
+sh "$tmpdir/install" -d "${HOME}/.local" -e no -q
+[ -x "$zsh_bin" ]
+echo "[+] $("$zsh_bin" --version)"
+{{ end -}}

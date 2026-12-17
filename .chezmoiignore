@@ -66,6 +66,13 @@ scripts/pinentry-executor
 {{ end }}
 
 
+## Grok Bot box
+{{ if not .machine.grok_bot_box }}
+.chezmoiscripts/01_grok_bot_box_zsh.sh
+.config/grok-bot-box/
+{{ end }}
+
+
 ## Tmux
 .tmux/plugins/
 
