@@ -1,0 +1,50 @@
+#!/bin/bash
+
+set -eufo pipefail
+
+# Homebrew is not used on the Grok Bot box. See docs/grok-bot-box-brew-mise.md.
+# mise 2026.11.8 is the min_version in the managed mise config. git-lfs is
+# linked here so `git lfs install` can run as the user instead of --system.
+
+{{ if not .machine.grok_bot_box -}}
+exit 0
+{{ else -}}
+if [ "$(uname -s)" != "Linux" ] || [ "$(id -un)" != "box" ] || [ "$HOME" != "/home/box" ]; then
+  echo "[+] Not the Grok Bot box; not installing mise."
+  exit 0
+fi
+
+bin_dir="${HOME}/.local/bin"
+mkdir -p "$bin_dir"
+# Keep downloads under $HOME even if the caller pointed mise at a wiped prefix.
+export MISE_DATA_DIR="${HOME}/.local/share/mise"
+export MISE_CACHE_DIR="${HOME}/.cache/mise"
+unset MISE_CONFIG_DIR
+mise_bin="${bin_dir}/mise"
+mise_version="2026.11.8"
+
+if ! [ -x "$mise_bin" ] || ! "$mise_bin" --version | grep -q "$mise_version"; then
+  curl -fsSL https://mise.run | MISE_INSTALL_PATH="$mise_bin" MISE_VERSION="v${mise_version}" MISE_INSTALL_HELP=0 sh
+fi
+
+# Link one tool into ~/.local/bin. `mise use --global` is intentionally not
+# used: it rewrites the chezmoi-managed ~/.config/mise/config.toml. A bare
+# `mise install` would also build every tool that file pins.
+install_tool() {
+  tool="$1"
+  version="$2"
+  name="$3"
+  "$mise_bin" install "${tool}@${version}"
+  tool_bin="$("$mise_bin" bin-paths "${tool}@${version}" | head -n 1)/${name}"
+  if [ ! -x "$tool_bin" ]; then
+    echo "[!] ${name} not found at ${tool_bin}" >&2
+    exit 1
+  fi
+  ln -sfn "$tool_bin" "${bin_dir}/${name}"
+}
+
+install_tool git-lfs 3.8.1 git-lfs
+
+echo "[+] mise $("$mise_bin" --version)"
+echo "[+] git-lfs $("${bin_dir}/git-lfs" version)"
+{{ end -}}

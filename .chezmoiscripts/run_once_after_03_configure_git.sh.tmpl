@@ -3,4 +3,16 @@
 set -eufo pipefail
 
 # Install Git LFS
+{{ if .machine.grok_bot_box -}}
+# User hooks only. `git lfs install --system` writes outside $HOME and needs root.
+if [ -x "${HOME}/.local/bin/git-lfs" ]; then
+  "${HOME}/.local/bin/git-lfs" install
+elif command -v git-lfs >/dev/null 2>&1; then
+  git lfs install
+else
+  echo "[!] git-lfs is not installed; skipping hooks (no sudo on the Grok Bot box)." >&2
+  exit 0
+fi
+{{ else -}}
 git lfs install --system
+{{ end -}}
