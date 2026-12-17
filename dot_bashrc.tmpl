@@ -1,0 +1,20 @@
+# vi: filetype=bash
+# .bashrc
+#
+# Maintained by Byungjin Park <posquit0.bj@gmail.com>
+# https://www.posquit0.com/
+
+
+# Enable `direnv` hook
+command -v direnv > /dev/null \
+  && eval "$(direnv hook bash)"
+export VOLTA_HOME="$HOME/.volta"
+export PATH="$VOLTA_HOME/bin:$PATH"
+{{ if .machine.grok_bot_box -}}
+# Grok Bot box: ~/.local survives a reset. /usr/local and Homebrew do not.
+# Tool installers link binaries into ~/.local/bin. See docs/grok-bot-box.md.
+export PATH="$HOME/.local/bin:${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
+if [ -f "$HOME/.config/grok-bot-box/bashrc.sh" ]; then
+  . "$HOME/.config/grok-bot-box/bashrc.sh"
+fi
+{{ end -}}

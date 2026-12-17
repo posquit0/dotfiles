@@ -1,0 +1,7 @@
+{{- /* Grok Bot box: the persistent Linux VM whose home survives a reset.
+       user `box`, HOME=/home/box. apt, /usr/local, and /home/linuxbrew do not.
+       Included inside [data.machine] (chezmoi rejects a second table header).
+       Same predicate the install scripts use, in shell:
+         uname -s = Linux && id -un = box && HOME = /home/box */}}
+{{- $grokBotBox := and (eq .chezmoi.os "linux") (eq .chezmoi.username "box") (eq .chezmoi.homeDir "/home/box") -}}
+{{ printf "  grok_bot_box = %t" $grokBotBox }}

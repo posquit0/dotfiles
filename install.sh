@@ -8,6 +8,7 @@ set -eu
 git submodule update --init --recursive
 
 if ! chezmoi="$(command -v chezmoi)"; then
+	# ~/.local/bin persists on the Grok Bot box; /usr/local does not. No sudo.
 	bin_dir="${HOME}/.local/bin"
 	chezmoi="${bin_dir}/chezmoi"
 	echo "Installing chezmoi to '${chezmoi}'" >&2

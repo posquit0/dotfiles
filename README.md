@@ -64,6 +64,13 @@ Linux containers can initialize without systemd. If `hostnamectl` is missing
 or can't determine the chassis type, the template sets `machine.type` to
 `virtual`. If an older checkout failed at this step, update it before retrying.
 
+### Grok Bot box
+
+The persistent Linux VM (`box`, `/home/box`) is not every `virtual` machine.
+[docs/grok-bot-box.md](docs/grok-bot-box.md) describes that detection.
+`install.sh` puts chezmoi in `~/.local/bin` (no sudo). That path survives a
+box reset; apt, `/usr/local`, and `/home/linuxbrew` do not.
+
 ## Comparing dotfiles
 
 `czdiff` shows decrypted, rendered desired content on the left and local content

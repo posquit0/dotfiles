@@ -18,3 +18,4 @@
 
 [data.machine]
   type = {{ $machineType | quote }}
+{{ includeTemplate "grok-bot-box" . -}}
