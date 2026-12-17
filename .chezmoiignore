@@ -69,6 +69,7 @@ scripts/pinentry-executor
 ## Grok Bot box
 {{ if not .machine.grok_bot_box }}
 .chezmoiscripts/00_grok_bot_box_mise.sh
+.chezmoiscripts/02_grok_bot_box_editors.sh
 {{ end }}
 
 

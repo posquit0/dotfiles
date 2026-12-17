@@ -3,4 +3,8 @@
 set -eufo pipefail
 
 # lazy-lock.json: {{ include "private_dot_config/external_nvim/lazy-lock.json" | sha256sum }}
+{{ if .machine.grok_bot_box -}}
+"${HOME}/.local/bin/nvim" --headless "+Lazy! restore" +qa
+{{ else -}}
 nvim --headless "+Lazy! restore" +qa
+{{ end -}}

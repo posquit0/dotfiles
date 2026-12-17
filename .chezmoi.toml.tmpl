@@ -44,7 +44,7 @@ format = "json"
 mode = "file"
 
 [diff]
-  pager = "delta --side-by-side"
+  pager = {{ if .machine.grok_bot_box }}"{{ .chezmoi.homeDir }}/.local/bin/delta --side-by-side"{{ else }}"delta --side-by-side"{{ end }}
 
 [merge]
   command = "nvim"

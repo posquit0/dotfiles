@@ -1,0 +1,44 @@
+#!/bin/bash
+
+set -eufo pipefail
+
+# nvim and delta for the Grok Bot box, via the mise binary from
+# run_onchange_before_00_grok_bot_box_mise.sh. No `mise use --global`.
+# See docs/grok-bot-box-editors.md.
+
+{{ if not .machine.grok_bot_box -}}
+exit 0
+{{ else -}}
+if [ "$(uname -s)" != "Linux" ] || [ "$(id -un)" != "box" ] || [ "$HOME" != "/home/box" ]; then
+  echo "[+] Not the Grok Bot box; not installing nvim or delta."
+  exit 0
+fi
+
+bin_dir="${HOME}/.local/bin"
+mise_bin="${bin_dir}/mise"
+if [ ! -x "$mise_bin" ]; then
+  echo "[!] mise is not installed at ${mise_bin}." >&2
+  exit 1
+fi
+
+export MISE_DATA_DIR="${HOME}/.local/share/mise"
+export MISE_CACHE_DIR="${HOME}/.cache/mise"
+unset MISE_CONFIG_DIR
+
+install_tool() {
+  tool="$1"
+  version="$2"
+  name="$3"
+  "$mise_bin" install "${tool}@${version}"
+  tool_bin="$("$mise_bin" bin-paths "${tool}@${version}" | head -n 1)/${name}"
+  if [ ! -x "$tool_bin" ]; then
+    echo "[!] ${name} not found at ${tool_bin}" >&2
+    exit 1
+  fi
+  ln -sfn "$tool_bin" "${bin_dir}/${name}"
+  echo "[+] ${name} $("${bin_dir}/${name}" --version | head -n 1)"
+}
+
+install_tool neovim 0.13.0 nvim
+install_tool delta 0.23.0 delta
+{{ end -}}

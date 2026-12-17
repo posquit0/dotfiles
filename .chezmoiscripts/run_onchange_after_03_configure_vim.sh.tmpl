@@ -8,4 +8,12 @@ set -eufo pipefail
 {{- range glob (joinPath $source "**/*.vim") | sortAlpha }}
 # {{ trimPrefix (printf "%s/" $source) . }}: {{ include . | sha256sum }}
 {{- end }}
+{{ if .machine.grok_bot_box -}}
+if ! command -v vi >/dev/null 2>&1; then
+  echo "[!] vi not found; skipping vim plugin install (no sudo on the Grok Bot box)." >&2
+  exit 0
+fi
 vi +PlugInstall +qall now
+{{ else -}}
+vi +PlugInstall +qall now
+{{ end -}}
