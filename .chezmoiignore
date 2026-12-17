@@ -2,6 +2,7 @@ lib/
 README.md
 LICENSE
 install.sh
+recover-grok-bot-box.sh
 
 **/.git
 **/.gitmodules
