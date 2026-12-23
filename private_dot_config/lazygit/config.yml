@@ -14,7 +14,7 @@ customCommands:
 # bad suggestion can still be fixed or abandoned before committing.
 - key: <c-a>
   context: files
-  command: msg=$(ai-commit-msg) && git commit -e -m "$msg"
+  command: msg=$(ai-commit-msg --flush-input) && git commit -e -m "$msg"
   description: 'AI commit message'
   loadingText: 'Generating commit message...'
   output: terminal

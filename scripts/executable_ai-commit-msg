@@ -7,6 +7,9 @@
 #
 #   msg=$(ai-commit-msg) && git commit -e -m "$msg"
 #
+# Pass --flush-input to discard queued keystrokes before opening an editor.
+# This requires a terminal on stdin and Python 3. Otherwise input is preserved.
+#
 # The backend follows the same contract as ~/.zsh/ai.zshrc, so a single
 # setting drives both the inline shell helpers and this script:
 #   ZSH_AI_PROVIDER           claude-code (default), kiro-cli or codex
@@ -357,6 +360,12 @@ ${diff}"
   local msg=$(clean "$raw")
   [[ -n $msg ]] \
     || die "${provider} returned an empty message; ${PROVIDER_HINT[$provider]:-check auth or quota}"
+
+  # A repeated Ctrl+A in lazygit can increment the first number in Neovim.
+  if [[ $1 == --flush-input && -t 0 ]]; then
+    command python3 -I -c 'import termios; termios.tcflush(0, termios.TCIFLUSH)' 2>/dev/null \
+      || print -ru2 -- 'ai-commit-msg: could not discard queued input'
+  fi
 
   print -r -- "$msg"
 }
