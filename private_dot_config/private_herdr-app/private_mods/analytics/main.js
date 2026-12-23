@@ -46,9 +46,11 @@ import {
   mutedText,
   notice,
   pageTitle,
+  reveal,
   segmented,
   statCell,
   stateCard,
+  statusLabel,
   toggleSwitch,
   tokens,
 } from "./ui.js";
@@ -358,6 +360,7 @@ function sourceStatusColor(status, c) {
 
 function sourceStatusLabel(status) {
   if (!status) return "unknown";
+  if (status === "ok") return "OK";
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
@@ -482,6 +485,7 @@ function scrollMachineScope(event, cx) {
   if (Math.abs(delta.x) > Math.abs(delta.y) * 1.25) cx.stop_propagation();
 }
 
+const REDUCE_MOTION = "analytics.reduce-motion";
 const machineLabel = machine => machine === undefined ? "All" : machine ?? "Local";
 
 export default class Analytics extends View {
@@ -494,6 +498,7 @@ export default class Analytics extends View {
     // command loop, timer or editor state belongs to it.
     if (this.toolbarMode) return;
 
+    this.barWidths = new Map();
     this.accountClients = new Map();
     this.machine = this.sidebarMode ? null
       : props()?.machine !== undefined ? props().machine : accountMachine(focused(), spaces());
@@ -841,6 +846,7 @@ export default class Analytics extends View {
   selectMachine(machine, cx) {
     if (machine === this.machine || this.saving || this.exporting || this.configDirty || this.editorDirty) return;
     this.machineGeneration++;
+    this.barWidths.clear();
     this.activityGeneration++;
     this.cancelDashboardWork();
     this.cancelProgress();
@@ -1646,21 +1652,27 @@ export default class Analytics extends View {
       if (!checking() && appWindow()?.visible) this.refreshSidebar(_cx, groups);
       return this.accountSidebar(groups);
     }
-    const c = tokens(theme());
+    const c = tokens(theme(), shared(REDUCE_MOTION) === true);
+    const page = this.showSettings ? "settings" : this.page;
+    const loading = (page === "overview" || page === "sessions" || page === "history") && !this.dashboard;
+    const scene = `${this.machineGeneration}-${page}${loading ? "-loading" : ""}`;
+    c.entering = this.presented !== scene;
     const width = this.width || 960;
     const padding = width < 620 ? G.md : width < 900 ? G.lg : G.xl;
-    const content = [this.header(c)];
-    if (!this.showSettings) content.push(segmented("analytics-pages", [
+    const header = [this.header(c)];
+    if (!this.showSettings) header.push(segmented("analytics-pages", [
       { key: "overview", label: "Overview" }, { key: "sessions", label: "Sessions" },
       { key: "history", label: "History" }, { key: "accounts", label: "Accounts" },
-    ], this.page, (page, pageCx) => this.setPage(page, pageCx), c));
-    if (!this.showSettings && this.page === "overview") content.push(this.fleetCard(c));
-    if (this.error && this.snapshot) content.push(this.errorBanner(c));
-    if (this.dashboardError && this.snapshot) content.push(this.dashboardErrorBanner(c));
-    if (!this.showSettings && this.page === "accounts") content.push(this.accountCard(c));
+    ], this.page, (page, pageCx) => this.setPage(page, pageCx), c, width >= 380 ? 84 : 0));
+    const content = [];
+    const accounts = !this.showSettings && this.page === "accounts";
+    if (!accounts && this.error && this.snapshot) content.push(this.errorBanner(c));
+    if (!accounts && this.dashboardError && this.snapshot) content.push(this.dashboardErrorBanner(c));
+    if (accounts) content.push(this.accountCard(c));
     else if (!this.snapshot) content.push(this.initialState(c));
     else if (this.showSettings) content.push(this.settingsView(c));
     else content.push(this.dashboardView(c));
+    if (!this.showSettings && this.page === "overview") content.push(this.fleetCard(c));
 
     return v_flex().id("analytics-root").size_full().min_h(0).bg(c.canvas).text_color(c.text)
       .overflow_y_scrollbar()
@@ -1678,7 +1690,14 @@ export default class Analytics extends View {
         if (changed) sizeCx.notify();
       })
       .child(h_flex().w_full().justify_center().p(padding)
-        .child(v_flex().w_full().max_w(1180).gap(G.lg).children(content)));
+        .child(v_flex().w_full().max_w(1180).gap(G.lg).children(header)
+          .child(reveal(v_flex().w_full().gap(G.lg), `analytics-body-${scene}`, c)
+            .on_size_change((_size, cx) => {
+              if (this.presented === scene) return;
+              this.presented = scene;
+              cx.notify();
+            })
+            .children(content))));
   }
 
   toolbar() {
@@ -1732,7 +1751,7 @@ export default class Analytics extends View {
         : status.kind === "rate-limited" ? `Retry in ${accountDuration(status.waitMs)}`
         : machine === null && this.runtimeError ? "Helper unavailable"
         : stale && state.updatedAt ? "Last known usage"
-        : state.updatedAt ? `Updated ${accountDuration(now - state.updatedAt)} ago` : "Waiting for usage";
+        : state.updatedAt ? (now - state.updatedAt < 60000 ? "Just updated" : `Updated ${accountDuration(now - state.updatedAt)} ago`) : "Waiting for usage";
       return { machine, accounts, state, providers, enabled, offline, stale, status, pending, caption };
     });
   }
@@ -1751,7 +1770,7 @@ export default class Analytics extends View {
 
   accountSidebar(groups) {
     const t = theme();
-    const c = tokens(t);
+    const c = tokens(t, shared(REDUCE_MOTION) === true);
     const now = Date.now();
     const scope = shared("offbit.machine-scope")?.machine;
     const all = scope === undefined;
@@ -1766,9 +1785,11 @@ export default class Analytics extends View {
     const caption = !enabled ? "Lookup disabled" : pending ? "Updating…"
       : !active.length && !visible.some(group => group.offline) ? "No active providers"
       : visible.length === 1 ? visible[0].caption
-      : visible.some(group => group.offline) ? "Some unavailable"
       : active.some(group => group.status.kind === "rate-limited") ? "Some rate-limited"
-      : updatedAt ? `Updated ${accountDuration(now - updatedAt)} ago`
+      : active.some(group => group.offline) ? "Some unavailable"
+      : active.some(group => group.stale && group.state.updatedAt) ? "Last known usage"
+      : updatedAt ? (now - updatedAt < 60000 ? "Just updated" : `Updated ${accountDuration(now - updatedAt)} ago`)
+      : visible.some(group => group.offline) ? "Some unavailable"
       : active.length ? "Waiting for usage" : "No active providers";
     const detail = visible.map(group => `${machineLabel(group.machine)} · ${group.caption}`).join("\n") || caption;
     const root = v_flex().id("analytics-sidebar").size_full().min_h(0).bg(t.chrome)
@@ -1787,7 +1808,7 @@ export default class Analytics extends View {
         .child(svg("mods/analytics/analytics.svg").size(14).flex_none())
         .child(div().text_size(12).font_bold().child("USAGE LIMITS")));
     root.child(h_flex().w_full().items_center().gap(6).child(open)
-      .when(!compact, el => el.child(div().flex_1().min_w(0).truncate().text_right().text_size(9.5).text_color(c.dim)
+      .when(!compact, el => el.child(div().flex_1().min_w(0).truncate().text_right().text_size(T.label).text_color(c.mutedForeground)
         .tooltip(detail).child(caption)))
       .when(!compact && enabled && active.length > 0, el => el.child(div()
         .id("analytics-sidebar-refresh").size(20).flex_none().rounded(4).flex().items_center().justify_center()
@@ -1795,7 +1816,7 @@ export default class Analytics extends View {
         .hover(style => style.bg(t.hover))
         .tooltip(`Refresh ${machineLabel(scope)} account limits\n${detail}`)
         .on_click((_event, clickCx) => this.refreshSidebar(clickCx, this.sidebarGroups(), { manual: true }))
-        .child(pending ? svg("mods/workspace-chrome/spinner.svg").size(13).spin(900)
+        .child(pending ? svg("mods/workspace-chrome/spinner.svg").size(13).when(!c.reduceMotion, el => el.spin(900))
           : div().text_size(15).child("↻")))));
     if (!enabled) return root.child(div().id("analytics-sidebar-enable").text_size(11)
       .cursor_pointer().tooltip("Enable account usage lookup in Analytics → Accounts")
@@ -1811,8 +1832,11 @@ export default class Analytics extends View {
     const root = v_flex().id(`analytics-sidebar-machine-${key}`).w_full().gap(10);
     if (showMachine) root.child(h_flex().w_full().min_w(0).items_center().gap(6)
       .tooltip(`${machineLabel(machine)} · ${caption}`)
-      .child(div().flex_1().min_w(0).truncate().text_size(10.5).font_semibold().text_color(c.mutedForeground).child(machineLabel(machine)))
-      .when(!compact, el => el.child(div().max_w(110).truncate().text_size(9).text_color(c.dim).child(caption))));
+      .child(div().size(6).rounded_full().flex_none().bg(offline ? c.dim : stale ? c.accent : c.done))
+      .child(div().flex_1().min_w(0).truncate().text_size(11).font_semibold().text_color(c.mutedForeground).child(machineLabel(machine)))
+      .when(!compact && (offline || stale || pending || group.status.kind === "rate-limited"), el =>
+        el.child(div().max_w(128).truncate().text_size(T.label).text_color(c.dim).child(caption))));
+    if (showMachine && !providers.length && offline) return root;
     if (!providers.length) return root.child(mutedText(compact ? "—" : offline ? "Machine unavailable" : "No supported agents running", c));
     for (const provider of providers) {
       const entry = (state.entries ?? []).find(item => item.provider === provider.provider)
@@ -1826,41 +1850,64 @@ export default class Analytics extends View {
           const q = quotaPresentation(w, now, stale);
           return `${w.label}: ${q.used} · ${q.status || q.reset}`;
         })].filter(Boolean).join("\n"));
-      panel.child(h_flex().gap(6).items_center()
-        .child(agentIcon(`analytics-sidebar-icon-${key}-${provider.provider}`, provider.provider, c, { size: 14 }))
-        .when(!compact, el => el.child(div().text_size(11.5).font_medium().child(provider.label))));
+      const single = windows.length === 1 ? windows[0] : null;
+      panel.child(h_flex().w_full().gap(6).items_center()
+        .child(agentIcon(`analytics-sidebar-icon-${key}-${provider.provider}`, provider.provider, c, { size: 15 }))
+        .when(!compact, el => el.child(div().flex_1().min_w(0).truncate().text_size(T.small).font_medium().child(provider.label)))
+        .when(!compact && single, el => el.child(this.sidebarPercent(quotaPresentation(single, now, stale), c))));
       if (compact) {
         const known = windows.filter(w => Number.isFinite(w.usedPercent) && w.usedPercent >= 0);
         const peak = known.length ? Math.max(...known.map(w => w.usedPercent)) : null;
         panel.child(div().text_size(10).text_color(stale ? c.dim : c.mutedForeground)
-          .child(peak === null ? "—" : `${Math.round(peak)}%`));
+          .child(peak === null ? "—" : `${stale ? "~" : ""}${Math.round(peak)}%`));
       } else if (message) {
         panel.child(div().text_size(10.5).text_color(error ? c.destructive : c.dim)
           .child(error ? "Unavailable · open Accounts" : message));
       } else {
-        for (const quotaWindow of windows) panel.child(this.sidebarQuota(quotaWindow, now, stale, c));
+        for (const [index, window] of windows.entries()) {
+          panel.child(this.sidebarQuota(`sidebar-${key}-${provider.provider}-${index}`, window, now, stale, c, Boolean(single)));
+        }
       }
       root.child(panel);
     }
     return root;
   }
 
-  sidebarQuota(quotaWindow, now, stale, c) {
+  sidebarPercent(quota, c) {
+    const prefix = quota.status === "Last known" || quota.status === "Awaiting refresh" ? "~" : "";
+    const percent = quota.remaining === "—" ? "—" : prefix + quota.used.replace(".0%", "%");
+    return div().text_size(T.small).font_semibold().text_color(quota.status ? c[quota.tone] : c.text).child(percent);
+  }
+
+  // Herdr interpolates pixel widths only. Measure the track, never the moving fill.
+  usageBar(id, percent, color, c, height, delay = 0) {
+    const track = div().id(`${id}-track`).h(height).rounded_full().bg(c.border).overflow_hidden();
+    const fill = div().id(`${id}-fill`).h_full().rounded_full().bg(color);
+    if (c.reduceMotion) return track.child(fill.w(`${percent}%`));
+    const width = c.entering ? 0 : (this.barWidths.get(id) ?? 0);
+    return track.on_size_change((size, cx) => {
+      const measured = size.width / (Number(settings().zoom) || 1);
+      if (this.barWidths.get(id) === measured) return;
+      this.barWidths.set(id, measured);
+      cx.notify();
+    }).child(fill.w(width * percent / 100)
+      .transition("width", { duration: 680, delay, easing: "ease-out" }));
+  }
+
+  sidebarQuota(id, quotaWindow, now, stale, c, single) {
     const quota = quotaPresentation(quotaWindow, now, stale);
     const label = ({ "Session · 5 hours": "5h", "Weekly · 7 days": "7d", "Monthly credits": "Monthly" })[quotaWindow.label] || quotaWindow.label;
-    const known = Number.isFinite(quotaWindow.usedPercent) && quotaWindow.usedPercent >= 0;
     const reset = quota.status === "Awaiting refresh" ? "Refresh due"
       : quota.resetAt ? `Reset in ${accountDuration(Date.parse(quota.resetAt) - now)}` : "Reset unknown";
     return v_flex().w_full().gap(3)
       .tooltip(`${quotaWindow.label}: ${quota.used} · ${quota.reset}${quota.resetAt ? ` · ${formatTimestamp(quota.resetAt)}` : ""}${quota.status ? ` · ${quota.status}` : ""}`)
-      .child(h_flex().w_full().gap(6).items_center().text_size(10.5)
-        .child(div().text_color(c.mutedForeground).child(label))
-        .child(div().text_color(c.text).font_medium().child(known ? `${Number(quotaWindow.usedPercent.toFixed(1))}%` : "—"))
+      .child(h_flex().w_full().flex_wrap().gap_x(6).items_center().text_size(11)
+        .child(div().text_color(c.mutedForeground).child(single ? `${label} limit` : label))
+        .when(!single, el => el.child(this.sidebarPercent(quota, c)))
         .child(div().flex_1())
         .child(div().text_color(c.dim).child(reset)))
-      .child(div().w_full().h(4).rounded(2).bg(c.border).overflow_hidden()
-        .accessibility_label(`${quotaWindow.label}: ${quota.used}`)
-        .child(div().w(`${quota.fill}%`).h_full().rounded(2).bg(c[quota.tone])));
+      .child(this.usageBar(`${id}-${quotaWindow.label}`, quota.fill, c[quota.tone], c, 5).w_full()
+        .accessibility_label(`${quotaWindow.label}: ${quota.used}`));
   }
 
   machineMenu(c) {
@@ -1905,21 +1952,23 @@ export default class Analytics extends View {
             : this.dashboardError ? "Could not prepare dashboard"
               : scanning || (updated ? `Updated ${updated}` : "");
     const statusError = Boolean(this.error || this.dashboardError);
+    const history = this.showSettings || this.page !== "accounts";
     return h_flex().w_full().flex_wrap().gap(G.md).items_center().justify_between()
       .child(h_flex().gap(G.md).items_center().flex_wrap()
         .child(pageTitle(this.showSettings ? "Settings" : "Analytics", c))
         .child(this.machineMenu(c)))
       .child(h_flex().flex_wrap().gap(G.sm).items_center()
-        .when(Boolean(status), (el) => el.child(div().text_size(T.small)
+        .when(history && Boolean(status), (el) => el.child(div().text_size(T.small)
           .text_color(statusError ? c.destructive : c.dim).child(status)))
-        .child(button("analytics-refresh", "↻ Refresh", (_event, clickCx) => this.refresh(clickCx), c, {
-          disabled: this.busy(),
-          variant: "outline",
-        }))
-        .child(button("analytics-export", this.exporting ? "Exporting…" : "Export", (_event, clickCx) => this.exportMarkdown(clickCx), c, {
-          disabled: !this.exportReady(),
-          variant: "outline",
-        }))
+        .when(history, (el) => el
+          .child(button("analytics-refresh", "↻ Refresh", (_event, clickCx) => this.refresh(clickCx), c, {
+            disabled: this.busy(),
+            variant: "outline",
+          }))
+          .child(button("analytics-export", this.exporting ? "Exporting…" : "Export", (_event, clickCx) => this.exportMarkdown(clickCx), c, {
+            disabled: !this.exportReady(),
+            variant: "outline",
+          })))
         .when(Boolean(this.snapshot), (el) => el.child(button(
           "analytics-settings",
           this.showSettings ? "Dashboard" : "Settings",
@@ -1951,14 +2000,14 @@ export default class Analytics extends View {
 
   accountCard(c) {
     const enabled = !this.accounts.localOnly();
-    const setting = card(c).gap(G.sm)
-      .child(h_flex().w_full().gap(G.md).items_center().justify_between()
-        .child(cardHeader("Account usage lookup", `CLI account limits on ${this.machine ?? "this Mac"} · Claude, Codex and Kiro.`, c))
-        .child(toggleSwitch("analytics-account-usage", enabled,
-          (checked, toggleCx) => this.accounts.setLocalOnly(!checked, toggleCx), c,
-          { label: "Enable account usage lookup" })))
-      .child(mutedText("Session analytics on the selected machine do not require account lookup. Account quotas are separate from token history.", c));
-    if (!enabled) return setting.child(mutedText("Disabled · account credentials are not read and no account API requests are started.", c));
+    const setting = h_flex().gap(G.sm).items_center()
+      .child(toggleSwitch("analytics-account-usage", enabled,
+        (checked, toggleCx) => this.accounts.setLocalOnly(!checked, toggleCx), c,
+        { label: "Enable account usage lookup" }))
+      .child(fieldLabel("Account usage lookup", c));
+    if (!enabled) return card(c).child(setting)
+      .child(bodyText("Disabled · account credentials are not read and no account API requests are started.", c))
+      .child(mutedText("Session history is still available in Overview and Sessions.", c));
     const state = this.accounts.state();
     const entries = state.entries ?? [];
     const now = Date.now();
@@ -1977,75 +2026,79 @@ export default class Analytics extends View {
       : pending ? "Fetching latest account data…"
       : status.kind === "rate-limited" ? "The account API requested a pause before retrying."
       : status.kind === "not-ready" ? "The account helper is not ready yet."
+      : stale ? "Last known usage · refresh to confirm"
       : state.updatedAt ? `Refresh complete · ${updated} updated${failed.length ? ` · Unavailable: ${failed.map((entry) => entry.provider).join(", ")}` : ""} · ${age < 60000 ? "just now" : `${accountDuration(age)} ago`}`
       : "Ready to refresh account usage";
     const label = pending ? `Refreshing… ${accountCountdown(now - state.startedAt)}`
       : status.kind === "rate-limited" ? `Retry in ${accountCountdown(status.waitMs)}`
       : status.kind === "not-ready" ? "Preparing…"
       : failed.length ? "↻ Retry accounts" : "↻ Refresh accounts";
+    const hint = status.kind === "rate-limited" ? "Checks resume when the countdown ends."
+      : pending ? "Showing previous readings until the lookup finishes."
+      : status.kind === "not-ready" ? "Check Analytics settings if the helper remains unavailable."
+      : cooldown > 0 ? "Checks every 5 minutes. You can refresh manually now."
+      : "Refresh accounts to check the latest limits.";
     return v_flex().w_full().gap(G.lg)
-      .child(setting)
       .child(h_flex().w_full().flex_wrap().gap(G.sm).items_center().justify_between()
-        .child(v_flex().gap(G.xs)
-          .child(div().text_size(T.body).text_color(!pending && failed.length ? c.destructive : c.text).child(summary))
-          .child(mutedText(checked, c))
-          .child(mutedText(status.kind === "rate-limited" ? "Automatic refresh and manual retry resume after this countdown."
-            : pending ? "Checking account usage. Existing values remain visible until the lookup finishes."
-            : status.kind === "not-ready" ? "Check Analytics settings if the helper remains unavailable."
-            : cooldown > 0 ? "Background checks run every 5 minutes. You can refresh manually now."
-            : "Manual refresh checks the latest account data now", c)))
-        .child(button("analytics-account-refresh", label, (_event, clickCx) => {
-          this.accounts.refresh(clickCx, { manual: true });
-          clickCx.notify();
-        }, c, { variant: "outline", disabled: status.kind !== "ready" })))
-      .when(entries.length === 0, (el) => el.child(inset(c)
+        .child(setting)
+        .child(h_flex().flex_wrap().gap(G.md).items_center()
+          .child(statusLabel(summary, stale || failed.length || status.kind === "rate-limited" ? c.accent
+            : status.kind !== "ready" || !state.updatedAt ? c.dim : c.done, c, pending))
+          .child(button("analytics-account-refresh", label, (_event, clickCx) => {
+            this.accounts.refresh(clickCx, { manual: true });
+            clickCx.notify();
+          }, c, { variant: "outline", disabled: status.kind !== "ready" }))))
+      .when(entries.length === 0, (el) => el.child(card(c)
         .child(bodyText(pending ? "Checking the accounts signed in to your CLIs…" : "Account usage will appear after the first lookup.", c))))
-      .child(h_flex().w_full().flex_wrap().items_start().gap(G.lg)
-        .children(entries.map((entry) => this.accountProviderCard(entry, now, stale, c))))
-      .child(mutedText("Each bar shows used quota; the large number shows what remains. Low headroom = 80% used or more. Reset times use your local timezone. Quotas are separate limits, not token totals.", c));
+      .when(entries.length > 0, (el) => el.child(h_flex().w_full().flex_wrap().items_stretch().gap(G.md)
+        .children(entries.map((entry, index) => this.accountProviderCard(entry, now, stale, c, index)))))
+      .child(h_flex().w_full().flex_wrap().gap(G.sm).justify_between()
+        .child(mutedText(`${checked} · ${hint}`, c))
+        .child(mutedText("Account-wide limits · Local reset times", c)));
   }
 
-  accountProviderCard(entry, now, stale, c) {
+  accountProviderCard(entry, now, stale, c, index) {
     const windows = entry.status === "ok" ? entry.windows ?? [] : [];
     const main = windows.filter((window) => window.scope !== "additional");
     const additional = windows.filter((window) => window.scope === "additional");
-    const panel = card(c).flex_basis(400).flex_grow(1)
-      .child(h_flex().w_full().gap(G.sm).items_center().justify_between()
-        .child(h_flex().gap(G.sm).items_center()
-          .child(agentIcon(`analytics-account-icon-${entry.provider}`, entry.provider, c, { size: 20 }))
-          .child(cardHeader(entry.provider, entry.plan ? `Plan · ${entry.plan}` : "Current CLI account", c)))
-        .child(div().text_size(T.small).text_color(entry.status !== "ok" ? c.destructive : c.dim)
-          .child(entry.status !== "ok" ? "Unavailable" : stale ? "Last known usage" : "Account quota")));
+    const weekly = main.length === 1 && main[0].label === "Weekly · 7 days";
+    const name = entry.provider === "Claude" ? "Claude Code" : entry.provider;
+    const id = `account-${this.machineGeneration}-${entry.provider}`;
+    const panel = reveal(card(c), id, c, index * 55).flex_basis(314).flex_grow(1)
+      .child(h_flex().w_full().gap(G.sm).items_center().flex_wrap()
+        .child(agentIcon(`analytics-account-icon-${entry.provider}`, entry.provider, c, { size: 24 }))
+        .child(div().flex_1().text_size(T.card).font_semibold().child(name))
+        .when(entry.status !== "ok", (el) => el.child(statusLabel("Unavailable", c.destructive, c)))
+        .when(Boolean(entry.plan), (el) => el.child(div().px(8).py(3).rounded(R.control).bg(c.muted)
+          .text_size(T.small).text_color(c.mutedForeground).child(`Plan · ${entry.plan}`))));
     if (entry.status !== "ok") return panel.child(bodyText(entry.message, c));
     return panel
-      .when(Boolean(entry.note), (el) => el.child(bodyText(entry.note, c)))
-      .children(main.map((window) => this.accountWindow(window, now, stale, c)))
-      .when(main.length === 0 && !entry.note, (el) => el.child(mutedText("Main quota windows were not provided by the account API.", c)))
+      .children(main.map((window, i) => this.accountWindow(`${id}-main-${i}`, window, now, stale, c)))
+      .when(weekly, (el) => el.child(mutedText("No 5-hour usage reported.", c)))
+      .when(Boolean(entry.note), (el) => el.child(mutedText(entry.note, c)))
+      .when(main.length === 0 && !entry.note, (el) => el.child(mutedText("No main quota reported.", c)))
       .when(additional.length > 0, (el) => el
         .child(metaLabel(entry.provider === "Kiro" ? "Additional credits" : "Model & feature limits", c))
-        .children(additional.map((window) => this.accountWindow(window, now, stale, c, true))));
+        .children(additional.map((window, i) => this.accountWindow(`${id}-extra-${i}`, window, now, stale, c, true))));
   }
 
-  accountWindow(window, now, stale, c, compact = false) {
+  accountWindow(id, window, now, stale, c, compact = false) {
     const quota = quotaPresentation(window, now, stale);
     const color = c[quota.tone];
-    return inset(c).gap(G.sm)
+    return v_flex().w_full().gap(G.sm).border_t(1).border_color(c.border).pt(G.md)
       .child(h_flex().w_full().flex_wrap().gap(G.sm).items_center().justify_between()
         .child(fieldLabel(window.label, c))
-        .when(Boolean(quota.status), (el) => el.child(div().text_size(T.small).text_color(color).child(quota.status))))
-      .child(h_flex().w_full().flex_wrap().gap(G.sm).items_end().justify_between()
-        .child(h_flex().gap(G.xs).items_baseline()
-          .child(div().text_size(compact ? 17 : T.metric).font_semibold().text_color(c.text).child(quota.remaining))
-          .child(mutedText("remaining", c)))
-        .child(bodyText(quota.used, c)))
-      .when(Number.isFinite(window.usedCredits) && Number.isFinite(window.limitCredits), (el) => el
-        .child(bodyText(`${window.usedCredits.toFixed(2)} / ${window.limitCredits.toFixed(2)} credits used`, c)))
-      .child(div().w_full().h(6).rounded(3).bg(c.border).overflow_hidden()
-        .accessibility_label(`${window.label}: ${quota.used}`)
-        .child(div().w(`${quota.fill}%`).h_full().rounded(3).bg(color)))
-      .child(v_flex().gap(2)
+        .when(Boolean(quota.status), (el) => el.child(statusLabel(quota.status, color, c))))
+      .child(h_flex().w_full().flex_wrap().gap(G.sm).items_center().justify_between()
+        .child(div().text_size(compact ? 17 : T.metric).font_semibold().child(quota.used))
+        .when(quota.remaining !== "—", (el) => el.child(bodyText(`${quota.remaining} left`, c))))
+      .child(this.usageBar(`${id}-${window.label}`, quota.fill, color, c, 6, 90).w_full()
+        .accessibility_label(`${window.label}: ${quota.used}`))
+      .child(h_flex().w_full().flex_wrap().gap(G.xs).justify_between()
         .child(bodyText(quota.reset, c))
-        .when(Boolean(quota.resetAt), (el) => el.child(mutedText(formatTimestamp(quota.resetAt), c))));
+        .when(Boolean(quota.resetAt), (el) => el.child(mutedText(formatTimestamp(quota.resetAt), c))))
+      .when(Number.isFinite(window.usedCredits) && Number.isFinite(window.limitCredits), (el) => el
+        .child(bodyText(`${window.usedCredits.toFixed(2)} / ${window.limitCredits.toFixed(2)} credits used`, c)));
   }
 
   initialState(c) {
@@ -2107,7 +2160,7 @@ export default class Analytics extends View {
     if (this.page !== "history" && derived.operations) return this.operationsView(c, derived);
 
     return v_flex().w_full().gap(G.lg)
-      .child(mutedText("All-history activity below. Period and facet filters apply to the Model usage section; Overview and Sessions apply them to every usage metric.", c))
+      .child(mutedText("Lifetime totals and activity · Use the filters under Model usage to explore individual models.", c))
       .child(this.metricStrip(c, lifetime, peak, streaks))
       .when(rowCount === 0, (el) => el.child(this.emptyNotice(c, config)))
       .child(this.sectionHeader("Token usage", c))
@@ -2147,7 +2200,7 @@ export default class Analytics extends View {
       .when(selected.length > 5, (el) => el.child(button("analytics-fleet-more", this.showAllAgents ? "Show fewer" : `Show more (${selected.length})`, (_event, cx) => { this.showAllAgents = !this.showAllAgents; cx.notify(); }, c, { variant: "ghost" })))
       .when(selected.length > 50 && this.showAllAgents, (el) => el.child(mutedText("Showing the first 50; narrow to this space or needs attention.", c)))
       .when(fleet.unavailable.length > 0, (el) => el.child(mutedText(`Unavailable/loading machines: ${fleet.unavailable.map((machine) => machine.name || "This computer").join(", ")}. Agent counts may be incomplete.`, c)))
-      .child(mutedText("Live status from connected Herdr cores. Finished is not a quality score. Historical usage below covers session files on the selected machine only.", c));
+      .child(mutedText("Live status from connected Herdr cores. Usage totals come from session files on the selected machine.", c));
   }
 
   drilldown(field, value, cx) {
@@ -2165,57 +2218,74 @@ export default class Analytics extends View {
     const old = op.previous;
     const range = data.range;
     const difference = t.total - old.total;
-    const comparison = !range.previous ? "No comparison for all time"
-      : !op.baselineCovered ? "Baseline incomplete: earlier local history is unavailable"
-      : `${difference >= 0 ? "+" : ""}${formatCompact(difference)} (${op.change.label}) vs ${range.previous.start}–${range.previous.end}`;
+    const comparison = !range.previous ? "All recorded sessions"
+      : !op.baselineCovered ? "Not enough earlier history to compare"
+      : `${difference > 0 ? "+" : ""}${formatCompact(difference)} tokens (${op.change.label}) vs ${range.previous.start} – ${range.previous.end}`;
     const metrics = [
-      ["Tokens", formatCompact(t.total), data.includeCache ? "includes cache reads + writes" : "cache excluded"],
-      ["New input", formatCompact(t.input + t.cacheWrite), "uncached input + cache writes"],
-      ["Output", formatCompact(t.output), "reasoning is included"],
-      ["Input reuse", t.reusePct === null ? "—" : `${t.reusePct}%`, "cache reads / all input tokens"],
-      ["Sessions", formatInt(t.sessions), `${op.projectCount} projects · ${formatInt(t.messages)} recorded messages`],
+      { label: "Tokens", value: formatCompact(t.total), tooltip: `${formatInt(t.total)} tokens`,
+        note: data.includeCache ? "Includes cache" : "Excludes cache" },
+      data.includeCache
+        ? { label: "New input", value: formatCompact(t.input + t.cacheWrite), note: "Input + cache writes" }
+        : { label: "Uncached input", value: formatCompact(t.input), note: "Excludes cache writes" },
+      { label: "Output", value: formatCompact(t.output), note: "Includes reasoning" },
+      { label: "Input reuse", value: t.reusePct === null ? "—" : `${t.reusePct}%`, note: "Cache reads / all input" },
+      { label: "Sessions", value: formatInt(t.sessions), note: `${op.projectCount} projects · ${formatInt(t.messages)} messages` },
     ];
     const content = v_flex().w_full().gap(G.lg)
       .child(this.filtersBar(c, data.config, range, data.facets, data.years))
       .when(Boolean(this.dashboardPending), (el) => el.child(mutedText("Updating filters… showing the previous selection until ready.", c)))
-      .child(mutedText(`${range.label} · ${range.start || op.firstDay || "No history"}–${range.end} · ${this.machine ?? "This computer"} session data`, c))
-      .child(card(c).child(h_flex().w_full().flex_wrap().gap(G.lg).children(metrics.map(([label, value, note]) =>
-        v_flex().flex_1().min_w(145).gap(G.xs).child(metaLabel(label, c))
-          .child(div().text_size(T.metric).font_semibold().child(value)).child(mutedText(note, c))))))
-      .child(mutedText(`${comparison}${range.previous ? ". Calendar-day totals; the current day is incomplete. Earlier records do not guarantee complete coverage." : ""}`, c))
-      .child(card(c).gap(G.xs)
-        .child(h_flex().w_full().flex_wrap().gap(G.sm).justify_between()
-          .child(cardHeader("Data coverage", `Last scan ${formatTimestamp(coverage.lastScanAt) || "not completed"}${coverage.partial ? " · scan still in progress; totals are partial" : ""}`, c))
-          .child(button("analytics-coverage-settings", "Sources", (_event, cx) => this.openSettings(cx), c, { variant: "ghost" })))
-        .child(h_flex().flex_wrap().gap(G.md).items_center().children(coverage.sources.map((source, index) =>
-          h_flex().gap(G.xs).items_center()
-            .child(sourceIcon(`analytics-coverage-icon-${index}`, source.name, data.config, c))
-            .child(mutedText(source.status, c)))))
-        .child(mutedText(`${coverage.errors === null ? "Unknown scan error count" : `${coverage.errors} scan errors`} · ${coverage.warnings} warnings · ${coverage.unknownProjects} rows without a project · ${coverage.unknownModels} rows without a model`, c)));
-    if (this.page === "sessions") return content.child(this.sessionsCard(c, op));
-    if (range.previous && op.drivers.length) content.child(card(c).gap(G.sm)
-      .child(cardHeader("What changed?", "Largest project changes in recorded tokens. Click a project to inspect its sessions.", c))
-      .children(op.drivers.map((entry) => h_flex().id(`analytics-driver-${entry.name}`).w_full().gap(G.sm).justify_between().py(4)
+      .child(h_flex().w_full().flex_wrap().gap(G.sm).justify_between().items_center()
+        .child(fieldLabel(range.start || op.firstDay ? `${range.start || op.firstDay} – ${range.end}` : range.label, c))
+        .child(mutedText(comparison, c).tooltip("Calendar-day totals. Today is still in progress. Earlier records may be incomplete.")))
+      .child(this.metricBand(c, metrics));
+    const coverageCard = card(c).gap(G.sm)
+      .child(h_flex().w_full().flex_wrap().gap(G.sm).justify_between()
+        .child(cardHeader("Data coverage", `Last scan ${formatTimestamp(coverage.lastScanAt) || "not completed"}${coverage.partial ? " · scan still in progress; totals are partial" : ""}`, c))
+        .child(button("analytics-coverage-settings", "Sources", (_event, cx) => this.openSettings(cx), c, { variant: "ghost" })))
+      .child(h_flex().flex_wrap().gap(G.lg).items_center().children(coverage.sources.map((source, index) =>
+        h_flex().gap(G.sm).items_center()
+          .child(sourceIcon(`analytics-coverage-icon-${index}`, source.name, data.config, c))
+          .child(fieldLabel(source.name, c))
+          .child(statusLabel(sourceStatusLabel(source.status), sourceStatusColor(source.status, c), c)))))
+      .child(mutedText(`${coverage.errors === null ? "Unknown scan error count" : `${coverage.errors} scan errors`} · ${coverage.warnings} warnings · ${coverage.unknownProjects} rows without a project · ${coverage.unknownModels} rows without a model`, c));
+    const incomplete = coverage.partial || coverage.errors > 0 || coverage.warnings > 0
+      || coverage.sources.some(source => source.status === "error" || source.status === "missing");
+    if (incomplete) content.child(coverageCard);
+    if (this.page === "sessions") return content.child(this.sessionsCard(c, op))
+      .when(!incomplete, el => el.child(coverageCard));
+    const breakdown = h_flex().w_full().flex_wrap().items_stretch().gap(G.lg);
+    if (op.baselineCovered && op.drivers.length) breakdown.child(card(c).flex_basis(444).flex_grow(1).gap(G.sm)
+      .child(cardHeader("What changed?", "Largest changes in recorded tokens by project", c))
+      .children(op.drivers.map((entry, index) => reveal(h_flex(), `analytics-driver-${entry.name}`, c, index * 40)
+        .w_full().gap(G.sm).justify_between().py(4)
         .cursor_pointer().hover((style) => style.bg(c.subtle))
         .on_click((_event, cx) => this.drilldown("project", entry.name, cx))
         .child(div().flex_1().min_w(0).truncate().tooltip(entry.name).text_size(T.body).child(projectName(entry.name)))
-        .child(mutedText(`${formatCompact(entry.previous)} → ${formatCompact(entry.current)} (${entry.delta >= 0 ? "+" : ""}${formatCompact(entry.delta)})`, c)))));
+        .child(mutedText(`${formatCompact(entry.previous)} → ${formatCompact(entry.current)}`, c))
+        .child(div().w(78).text_right().font_semibold().text_size(T.body)
+          .child(`${entry.delta > 0 ? "+" : ""}${formatCompact(entry.delta)}`)))));
     const groupCard = (title, entries, field, count) => card(c).gap(G.sm)
-      .child(cardHeader(title, `Ranked by recorded tokens · showing ${entries.length}${count ? ` of ${count}` : ""} · click to inspect sessions`, c))
+      .child(cardHeader(title, `${entries.length}${count ? ` of ${count}` : ""} ranked by tokens · Select a row to inspect sessions`, c))
       .when(!entries.length, (el) => el.child(mutedText("No recorded usage matches these filters.", c)))
-      .children(entries.map((entry) => h_flex().id(`analytics-group-${field}-${entry.name}`).w_full().gap(G.sm).py(5).items_center()
-        .cursor_pointer().hover((style) => style.bg(c.subtle))
-        .on_click((_event, cx) => this.drilldown(field, entry.name, cx))
-        .child(h_flex().flex_1().min_w(0).items_center()
-          .child(field === "project"
-            ? div().truncate().text_size(T.body).tooltip(entry.name).child(projectName(entry.name))
-            : sourceIcon(`analytics-usage-icon-${entry.name}`, entry.name, data.config, c)))
-        .child(mutedText(`${entry.sessions} sessions · ${entry.reusePct === null ? "—" : `${entry.reusePct}%`} input reuse`, c))
-        .child(div().w(95).text_right().text_size(T.body).child(`${formatCompact(entry.total)} · ${t.total > 0 ? Math.round(entry.total / t.total * 100) : 0}%`))));
-    return content.child(groupCard("Usage by agent tool", op.harnesses, "source"))
+      .children(entries.map((entry, index) => {
+        const share = t.total > 0 ? entry.total / t.total * 100 : 0;
+        const label = field === "project" ? projectName(entry.name) : sourceLabel(entry.name, data.config);
+        return h_flex().id(`analytics-group-${field}-${entry.name}`).w_full().gap(G.sm).py(5).items_center()
+          .cursor_pointer().hover((style) => style.bg(c.subtle))
+          .on_click((_event, cx) => this.drilldown(field, entry.name, cx))
+          .when(field === "source", el => el.child(sourceIcon(`analytics-usage-icon-${entry.name}`, entry.name, data.config, c)))
+          .child(v_flex().flex_1().min_w(0).gap(2)
+            .child(div().truncate().text_size(T.body).font_medium().tooltip(entry.name).child(label))
+            .child(mutedText(`${entry.sessions} sessions · ${entry.reusePct === null ? "—" : `${entry.reusePct}%`} input reuse`, c).truncate()))
+          .when(this.width >= 640, el => el.child(this.usageBar(`usage-${field}-${index}`, share, c.done, c, 5, Math.min(index, 5) * 35).flex_1()))
+          .child(div().w(66).text_right().text_size(T.body).font_semibold().tooltip(`${formatInt(entry.total)} tokens`).child(formatCompact(entry.total)))
+          .child(div().w(58).text_right().text_size(T.small).text_color(c.mutedForeground).child(`${share.toFixed(1)}%`));
+      }));
+    breakdown.child(groupCard("Usage by agent tool", op.harnesses, "source").flex_basis(444).flex_grow(1));
+    return content.child(breakdown)
       .child(groupCard("Usage by project", op.projects, "project", op.projectCount))
       .child(this.leaderboardCard(c, data.leaders, range))
-      .child(mutedText("Token volume and cache reuse describe workload, not task quality or money saved. This data does not establish success rates, latency or tool failure rates.", c));
+      .when(!incomplete, el => el.child(coverageCard));
   }
 
   sessionsCard(c, op) {
@@ -2234,7 +2304,9 @@ export default class Analytics extends View {
             .child(div().text_size(T.label).text_color(c.dim).truncate().child(`${session.lastDay} · ${session.id}`)))
           .child(mutedText(`${formatCompact(session.total)} tokens · ${formatInt(session.messages)} messages`, c)))));
     if (selected) panel.child(inset(c).gap(G.sm)
-      .child(cardHeader("Selected session", selected.id, c))
+      .child(h_flex().w_full().gap(G.sm).justify_between().flex_wrap()
+        .child(cardHeader("Selected session", selected.id, c))
+        .child(fieldLabel(`${formatInt(selected.total)} tokens · ${formatInt(selected.messages)} messages`, c)))
       .child(h_flex().gap(G.xs).items_center()
         .child(sourceIcon("analytics-selected-session-icon", selected.harness, this.dashboard?.config ?? {}, c))
         .child(mutedText(`Observed ${selected.firstDay}–${selected.lastDay} · ${selected.projects.join(", ")}`, c)))
@@ -2264,7 +2336,7 @@ export default class Analytics extends View {
         { key: "month", label: "Month" },
         { key: "year", label: "Year" },
         { key: "all", label: "All" },
-      ], this.period, (key, changeCx) => this.setPeriod(key, changeCx), c))
+      ], this.period, (key, changeCx) => this.setPeriod(key, changeCx), c, this.width >= 320 ? 54 : 0))
       .when(this.period === "year", (el) => el.child(h_flex().gap(G.xs).items_center()
         .child(iconButton("ins-year-older", "‹", "Older year", (_event, clickCx) => { this.setYear(1, clickCx); clickCx.notify(); }, c))
         .child(div().min_w(36).text_center().text_size(T.body).font_medium().text_color(c.text).child(String(this.year)))
@@ -2391,12 +2463,15 @@ export default class Analytics extends View {
       },
     ];
 
-    // One summary band with hairline dividers instead of five separate boxes.
+    return this.metricBand(c, stats);
+  }
+
+  metricBand(c, stats) {
     const stat = (item, divided) => v_flex().flex_1().min_w(0).gap(2)
       .when(divided, (el) => el.border_l(1).border_color(c.border).pl(G.lg))
       .child(metaLabel(item.label, c))
       .child(div().text_size(T.metric).font_semibold().text_color(item.color ?? c.text).truncate()
-        .tooltip(item.tooltip).child(item.value))
+        .tooltip(item.tooltip ?? item.value).child(item.value))
       .when(Boolean(item.note), (el) => el.child(mutedText(item.note, c)));
     const row = (items) => h_flex().w_full().items_start()
       .children(items.map((item, index) => stat(item, index > 0)));
@@ -2478,7 +2553,7 @@ export default class Analytics extends View {
         ], this.heatmapMode, (key, changeCx) => {
           this.heatmapMode = key;
           this.scheduleDashboard(changeCx, { force: true });
-        }, c)))
+        }, c, this.width >= 370 ? 86 : 0)))
       // The latest data matters most: a narrow view draws only the newest weeks
       // (fitHeatmapWeeks), so the grid always fits and is simply centered.
       .child(h_flex().w_full().overflow_hidden().justify_center().child(grid))
@@ -2512,16 +2587,18 @@ export default class Analytics extends View {
     const maxTotal = series.maxTotal || 0;
     const colors = new Map(series.models.map((name, index) => [name, modelChartColor(name, index)]));
 
-    const bar = (week) => v_flex().flex_1().min_w(0).h(CHART_HEIGHT).justify_end()
+    const bar = (week, index) => v_flex().flex_1().min_w(0).h(CHART_HEIGHT).justify_end()
       .tooltip(`Week of ${dayLabel(week.start)} · ${formatCompact(week.total)} tokens`)
       .when(week.total > 0 && maxTotal > 0, (el) => el.child(
-        v_flex().w_full().flex_none().h(Math.max(2, Math.round((week.total / maxTotal) * CHART_HEIGHT)))
+        v_flex().id(`model-week-${week.start}`).w_full().flex_none().overflow_hidden()
+          .h(c.entering && !c.reduceMotion ? 0 : Math.max(2, Math.round((week.total / maxTotal) * CHART_HEIGHT)))
+          .when(!c.reduceMotion, bar => bar.transition("height", { duration: 460, delay: index * 9, easing: "ease-out" }))
           .children(week.segments.map((segment) => div().w_full().flex_grow(Math.max(0.001, segment.tokens))
             .bg(colors.get(segment.name) ?? OTHER_CHART_COLOR)
             .tooltip(`${segment.name} · ${formatCompact(segment.tokens)} tokens`))),
       ));
 
-    const axisLabel = (text) => div().text_size(9).text_color(c.dim).child(text);
+    const axisLabel = (text) => div().text_size(T.label).text_color(c.dim).child(text);
     const labelStep = Math.ceil(weeks.length / 6);
     const legend = h_flex().w_full().flex_wrap().gap_x(G.lg).gap_y(G.xs).items_center()
       .children(series.models.map((name) => h_flex().items_center().gap(G.xs)
@@ -2531,7 +2608,7 @@ export default class Analytics extends View {
     return card(c).gap(G.md)
       .child(cardHeader(
         "Top models",
-        `${weeks.length} weeks · ${formatCompact(series.windowTotal)} tokens · ${series.includeCache ? "cache included" : "cache excluded"}`,
+        `${weeks.length} weeks${series.range ? ` · ${series.range.start} – ${series.range.end}` : ""} · ${formatCompact(series.windowTotal)} tokens · ${series.includeCache ? "cache included" : "cache excluded"}`,
         c,
       ))
       .when(maxTotal === 0, (el) => el.child(div().py(G.lg).text_size(T.body).text_color(c.mutedForeground)
@@ -2670,6 +2747,8 @@ export default class Analytics extends View {
 
     const preferences = card(c).gap(G.md)
       .child(cardHeader("Preferences", "", c))
+      .child(preferenceRow("Reduce motion on this computer", toggleSwitch("analytics-reduce-motion", c.reduceMotion,
+        (checked) => setShared(REDUCE_MOTION, checked), c, { label: "Reduce motion on this computer" }), c))
       .child(preferenceRow("Heatmap palette", segmented("ins-palette", [
         { key: "blue", label: "Blue" },
         { key: "green", label: "Green" },

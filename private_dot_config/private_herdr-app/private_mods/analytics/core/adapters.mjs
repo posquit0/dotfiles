@@ -343,6 +343,16 @@ function claudeCacheWrite(usage) {
   return 0;
 }
 
+function claudeTokens(usage) {
+  return normalizeTokens({
+    input: usage.input_tokens,
+    output: usage.output_tokens,
+    cacheRead: usage.cache_read_input_tokens,
+    cacheWrite: claudeCacheWrite(usage),
+    reasoning: claudeReasoning(usage),
+  });
+}
+
 function parseClaude(record, ctx) {
   if (!isPlainObject(record)) return;
   const state = ctx.state;
@@ -400,14 +410,31 @@ function parseClaude(record, ctx) {
 
   if (!history.turnFirst) history.turnFirst = timestamp;
   if (usage) {
-    const tokens = normalizeTokens({
-      input: usage.input_tokens,
-      output: usage.output_tokens,
-      cacheRead: usage.cache_read_input_tokens,
-      cacheWrite: claudeCacheWrite(usage),
-      reasoning: claudeReasoning(usage),
-    });
-    if (tokens.nonzero) {
+    const tokens = claudeTokens(usage);
+    const iterations = Array.isArray(usage.iterations) ? usage.iterations : [];
+    // Replayed transcripts after auto-compaction can retain the original
+    // iterations alongside zeroed counters. A compaction-only call is valid.
+    const replay = !tokens.nonzero && iterations.some(i =>
+      (i?.type === "message" || i?.type === "fallback_message") && claudeTokens(i).nonzero);
+    const fallback = iterations.find(i => i?.type === "fallback_message")?.model;
+    let hasExtra = false;
+    for (const [index, step] of (replay ? [] : iterations).entries()) {
+      // The parent already includes the serving model's message iterations.
+      const declined = fallback && step?.type === "message" && step.model !== fallback;
+      if (!declined && step?.type !== "advisor_message" && step?.type !== "compaction") continue;
+      const stepModel = step.type === "compaction" ? model : asString(step.model, "");
+      if (!stepModel) continue;
+      const extra = claudeTokens(step);
+      if (!extra.nonzero) continue;
+      ctx.addUsage(
+        { ...metaFor("claude", session, timestamp, project, provider, stepModel), tokensOnly: true },
+        extra,
+        makeDedupKey("claude", identity, step.type, index),
+      );
+      hasExtra = true;
+    }
+    // Even a compaction-only snapshot belongs to a single assistant message.
+    if (tokens.nonzero || hasExtra) {
       const result = ctx.addUsage(
         metaFor("claude", session, timestamp, project, provider, model),
         tokens,
@@ -655,6 +682,7 @@ function parseCodex(record, ctx) {
     );
     const firstHeader = !state.session;
     if (threadId && firstHeader) state.session = threadId;
+    if (firstHeader && payload.history_base?.end_ordinal_exclusive > 0) state.inheritsUsage = true;
     if (firstHeader || !state.project) {
       state.project = asString(payload.cwd, state.project ?? "unknown");
     }
@@ -747,27 +775,16 @@ function parseCodex(record, ctx) {
         state.responseKeys[responseId] = dedupKey;
       }
     }
-    const result = ctx.addUsage(
-      metaFor(
-        "codex",
-        session,
-        timestamp,
-        context.project,
-        context.provider,
-        context.model,
-      ),
-      tokens,
-      dedupKey,
-    );
+    const meta = metaFor("codex", session, timestamp, context.project, context.provider,
+      asString(payload.model, context.model));
+    if (mergedTwin && asString(payload.model, "")) meta.correctModel = true;
+    const result = ctx.addUsage(meta, tokens, dedupKey);
     const observed = codexObserveModern(state, dedupKey, tokens);
     if (!twinKey) codexAddPending(state, observed);
+    if (!mergedTwin || (twinKey && !state.pendingTwin.cumulative)) {
+      codexRememberModern(state, dedupKey, tokens, timestamp, { thread, turn, responseId, turnId });
+    }
     state.pendingTwin = null;
-    codexRememberModern(state, dedupKey, tokens, timestamp, {
-      thread,
-      turn,
-      responseId,
-      turnId,
-    });
     if (turnId) {
       if (!isPlainObject(state.turns)) state.turns = {};
       const entry = state.turns[turnId] ?? context;
@@ -809,9 +826,15 @@ function parseCodex(record, ctx) {
       // A reset belongs to the whole counter vector, not just the fields that
       // decreased. Other fields may already exceed their old values on restart.
       reset = Boolean(previous && Object.keys(current).some((key) => current[key] < toNonNegInt(previous[key])));
-      raw = {};
-      for (const key of Object.keys(current)) {
-        raw[key] = !previous || reset ? current[key] : current[key] - toNonNegInt(previous[key]);
+      if (!previous && state.inheritsUsage) {
+        // A paginated fork inherits its parent's counters without copying the
+        // records. Only the last request is attributable to this file so far.
+        raw = isPlainObject(info.last_token_usage) ? info.last_token_usage : {};
+      } else {
+        raw = {};
+        for (const key of Object.keys(current)) {
+          raw[key] = !previous || reset ? current[key] : current[key] - toNonNegInt(previous[key]);
+        }
       }
       state.legacyTotals = current;
       identityTail = [
@@ -828,11 +851,11 @@ function parseCodex(record, ctx) {
       identityTail = [
         "legacy-last",
         record.timestamp ?? ctx.lineHash,
-        raw.input_tokens,
-        raw.cached_input_tokens,
-        raw.cache_write_input_tokens,
-        raw.output_tokens,
-        raw.reasoning_output_tokens,
+        toNonNegInt(raw.input_tokens),
+        toNonNegInt(raw.cached_input_tokens),
+        toNonNegInt(raw.cache_write_input_tokens),
+        toNonNegInt(raw.output_tokens),
+        toNonNegInt(raw.reasoning_output_tokens),
       ];
     } else {
       return;
@@ -845,6 +868,9 @@ function parseCodex(record, ctx) {
       const pending = codexPendingTokens(state);
       if (!reset) tokens = codexSubtract(tokens, pending);
       state.modernPending = codexZeroTokens();
+      // The cumulative reading already accounted for these requests. A later
+      // request can have exactly the same token vector.
+      if (reset || CODEX_TOKEN_FIELDS.some(field => pending[field])) state.modernRecent = [];
     }
     if (!tokens.nonzero) return;
 

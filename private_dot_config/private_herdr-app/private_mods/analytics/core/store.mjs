@@ -480,6 +480,28 @@ function refreshConcreteProvider(owner, row, entry, meta) {
   return true;
 }
 
+// A Codex token_count can arrive before the request's sampling model. Move
+// only the matched contribution if other requests share its original row.
+function correctRequestModel(owner, row, entry, model, tx) {
+  const aux = entry[DEDUP_AUX_INDEX];
+  if (aux) aux.meta.model = model;
+  if (row.messages === 1) {
+    row.model = model;
+    delete owner._rowIndex;
+    return row;
+  }
+  entry[1] = getOrCreateRow(owner, { ...rowMeta(row), model });
+  tx?.trackRow(owner, entry[1]);
+  const target = owner.rows[entry[1]];
+  for (const [index, field] of TOKEN_FIELDS.entries()) {
+    row[field] -= entry[index + 2];
+    target[field] += entry[index + 2];
+  }
+  row.messages--;
+  target.messages++;
+  return target;
+}
+
 function dropCopyCandidate(entry, index, fileId) {
   const aux = entry[index];
   if (!isPlainObject(aux) || !Array.isArray(aux.copies)) return;
@@ -513,7 +535,7 @@ function transferDedupOwnership(store, entry) {
     cacheWrite: entry[5],
     reasoning: entry[6],
   });
-  row.messages = toNonNegInt(row.messages + 1);
+  if (!aux.tokensOnly) row.messages = toNonNegInt(row.messages + 1);
   entry[0] = candidate.id;
   entry[1] = rowIdx;
   return true;
@@ -540,12 +562,16 @@ export function addUsage(store, file, meta, tokens, dedupKey) {
   const entry = store.dedup[dedupKey];
   if (Array.isArray(entry)) {
     const owner = findFileById(store, entry[0]);
-    const row = owner?.rows?.[entry[1]];
+    let row = owner?.rows?.[entry[1]];
     if (owner && row) {
       tx?.trackFile(owner);
       tx?.trackRow(owner, entry[1]);
       tx?.touchDedup(dedupKey);
       let changed = refreshConcreteProvider(owner, row, entry, meta);
+      if (meta.correctModel && meta.model !== row.model) {
+        row = correctRequestModel(owner, row, entry, meta.model, tx);
+        changed = true;
+      }
       const added = {
         input: 0,
         output: 0,
@@ -587,7 +613,7 @@ export function addUsage(store, file, meta, tokens, dedupKey) {
   tx?.trackRow(file, rowIdx);
   const row = file.rows[rowIdx];
   addRowTokens(row, tokens);
-  row.messages = toNonNegInt(row.messages + 1);
+  if (!meta.tokensOnly) row.messages = toNonNegInt(row.messages + 1);
   store.dedup[dedupKey] = [
     file.id,
     rowIdx,
@@ -597,6 +623,7 @@ export function addUsage(store, file, meta, tokens, dedupKey) {
     tokens.cacheWrite,
     tokens.reasoning,
   ];
+  if (meta.tokensOnly) auxFor(store.dedup[dedupKey], DEDUP_AUX_INDEX, row).tokensOnly = true;
   return {
     fileId: file.id,
     rowIdx,

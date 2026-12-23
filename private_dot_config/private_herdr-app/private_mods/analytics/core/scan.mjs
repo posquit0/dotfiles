@@ -32,7 +32,7 @@ import {
 const CHUNK_BYTES = 256 * 1024;
 const MAX_WARNINGS = 50;
 const MAX_TRAVERSAL_ENTRIES = 250_000;
-const PARSER_VERSIONS = { pi: 3, codex: 5, claude: 2, antigravity: 2 };
+const PARSER_VERSIONS = { pi: 3, codex: 6, claude: 3, antigravity: 2 };
 const PROGRESS_CHUNK_INTERVAL = 64;
 
 export class ScanStopError extends Error {
@@ -987,7 +987,7 @@ async function scanOneFile(store, source, filePath, sink, stats, options = {}) {
     && !(existing?.state.unsupported === "zstd" && hasZstdSupport());
   if (
     existing
-    && supersededKeys.length === 0
+    && (supersededKeys.length === 0 || existing.state.zstdError)
     && parserCurrent
     && !existing.state.readFailed
     && !existing.state.scanPending
@@ -1007,7 +1007,14 @@ async function scanOneFile(store, source, filePath, sink, stats, options = {}) {
   let entry = existing;
   let dirty = false;
   try {
-    for (const superseded of supersededKeys) deleteFileEntry(store, superseded);
+    const replaced = supersededKeys.map(key => deleteFileEntry(store, key));
+    const checkRollout = () => {
+      if (source.adapter !== "codex" || !replaced.length) return;
+      if (entry.state.readFailed || replaced.some(old => old &&
+          (old.state.session !== entry.state.session || old.lineNo > entry.lineNo))) {
+        throw new Error("replacement rollout does not cover the cached session");
+      }
+    };
     if (!entry) {
       entry = newFileEntry(store, {
         sourceId: source.id,
@@ -1127,6 +1134,7 @@ async function scanOneFile(store, source, filePath, sink, stats, options = {}) {
         );
         return { dirty: true, aborted: false };
       }
+      checkRollout();
       dirty = compressed.dirty || dirty;
       commitStoreTransaction(tx);
       entry.size = fileStat.size;
@@ -1149,10 +1157,11 @@ async function scanOneFile(store, source, filePath, sink, stats, options = {}) {
       options,
     );
     // A partial fallback must not replace the conversation's last complete snapshot.
-    if (source.adapter === "antigravity" && plain.pending) {
+    if (plain.pending && (source.adapter === "antigravity" || replaced.length)) {
       rollbackStoreTransaction(tx);
       return { dirty: false, aborted: true, reason: stopRequested(options) ? "stop" : "budget" };
     }
+    checkRollout();
     dirty = plain.dirty || dirty;
     commitStoreTransaction(tx);
     entry.path = filePath;
@@ -1205,7 +1214,19 @@ export async function scanSources(store, {
   const sink = warningSink(warnings, stats, sourceState);
   const discovered = await discoverFiles(store.config, home, sink, sourceState);
   const antigravityFiles = new Map();
+  // Codex can archive and compress a rollout in one step. An old file
+  // must not keep ownership of the same response after a parser migration.
+  const livePaths = new Set(discovered.map(found => found.file));
+  const oldRollouts = new Map();
   for (const [key, entry] of Object.entries(store.files)) {
+    if (entry.adapter === "codex" && entry.state.session && !livePaths.has(entry.path)) {
+      const filename = path.basename(entry.path, ".zst");
+      if (filename.endsWith(`-${entry.state.session}.jsonl`)) {
+        const name = fileKey(entry.sourceId, filename);
+        if (!oldRollouts.has(name)) oldRollouts.set(name, []);
+        oldRollouts.get(name).push(key);
+      }
+    }
     if (entry.adapter !== "antigravity") continue;
     const conversation = antigravityConversation(entry.path);
     if (!antigravityFiles.has(conversation)) antigravityFiles.set(conversation, []);
@@ -1273,10 +1294,13 @@ export async function scanSources(store, {
     const beforeRead = stats.filesRead;
     const beforeBytes = stats.bytesRead;
     // Remove old owners inside the file transaction, before max-upsert can inherit their values.
-    const supersededKeys = found.source.adapter === "antigravity"
-      ? (antigravityFiles.get(antigravityConversation(found.file)) ?? [])
-        .filter((key) => key !== fileKey(found.source.id, found.file))
-      : [];
+    let supersededKeys = [];
+    if (found.source.adapter === "antigravity") {
+      supersededKeys = (antigravityFiles.get(antigravityConversation(found.file)) ?? [])
+        .filter((key) => key !== fileKey(found.source.id, found.file));
+    } else if (found.source.adapter === "codex" && (!found.file.endsWith(".zst") || hasZstdSupport())) {
+      supersededKeys = oldRollouts.get(fileKey(found.source.id, path.basename(found.file, ".zst"))) ?? [];
+    }
     const result = await scanOneFile(
       store,
       found.source,

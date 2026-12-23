@@ -35,18 +35,21 @@ export function accountCountdown(ms) {
 export function quotaPresentation(window, now, stale = false) {
   const used = window.usedPercent;
   const known = typeof used === "number" && Number.isFinite(used) && used >= 0;
-  const reset = window.resetsAt ? Date.parse(window.resetsAt) : NaN;
+  const expires = Object.hasOwn(window, "expiresAt");
+  const date = expires ? window.expiresAt : window.resetsAt;
+  const reset = date ? Date.parse(date) : NaN;
   const expired = Number.isFinite(reset) && reset <= now;
   const remaining = known ? Math.max(0, 100 - used) : null;
   return {
     used: known ? `${used.toFixed(1)}% used` : "Usage unavailable",
-    remaining: known ? `${remaining.toFixed(1)}%` : "—",
+    remaining: known && !(expires && expired) ? `${remaining.toFixed(1)}%` : "—",
     fill: known ? Math.min(100, used) : 0,
     tone: !known || stale || expired ? "dim" : used >= 100 ? "destructive" : used >= 80 ? "accent" : "done",
-    status: !known ? "Unavailable" : expired ? "Awaiting refresh" : stale ? "Last known"
+    status: !known ? "Unavailable" : expired ? (expires ? "Expired" : "Awaiting refresh") : stale ? "Last known"
       : used >= 100 ? "Limit reached" : used >= 80 ? "Low headroom" : "",
-    reset: !Number.isFinite(reset) ? "Reset time unavailable"
-      : expired ? "Reset time passed · refresh to confirm" : `Resets in ${accountDuration(reset - now)}`,
-    resetAt: Number.isFinite(reset) ? window.resetsAt : null,
+    reset: !Number.isFinite(reset) ? (expires ? "Expiration unavailable" : "Reset time unavailable")
+      : expired ? (expires ? "Expired" : "Reset time passed · refresh to confirm")
+      : `${expires ? "Expires" : "Resets"} in ${accountDuration(reset - now)}`,
+    resetAt: Number.isFinite(reset) ? date : null,
   };
 }

@@ -9,13 +9,13 @@ import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Button, Toggle } from "gpui-base";
 
 /** Radii: controls stay tighter than cards, as in shadcn's default scale. */
-export const R = { control: 6, card: 8 };
+export const R = { control: 6, card: 10 };
 /** Control heights keep toolbars, inputs and buttons on one line. */
-export const H = { control: 30, compact: 24 };
+export const H = { control: 30, compact: 26 };
 /** The spacing rhythm: 4 / 8 / 12 / 16 / 24. */
 export const G = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
 /** Type steps: page, card, metric, body, small and uppercase labels. */
-export const T = { page: 20, card: 13.5, metric: 22, value: 12.5, body: 11.5, small: 10.5, label: 9.5 };
+export const T = { page: 22, card: 14.5, metric: 25, value: 13, body: 13, small: 12, label: 10.5 };
 
 // Reuse Herdr's agent icons so Analytics matches terminal headers and the sidebar.
 const AGENT_ICONS = {
@@ -47,12 +47,13 @@ export function agentIcon(id, value, c, { program, label, size = 18 } = {}) {
  * operator accent or the configured heatmap palette. `ring` is the single
  * accent used for focus. Light and dark themes map identically.
  */
-export function tokens(t = {}) {
+export function tokens(t = {}, reduceMotion = false) {
   const background = t.background;
   const canvas = t.canvas ?? background;
   const card = t.surface ?? canvas;
   const secondary = t.raised ?? card;
   return {
+    reduceMotion,
     background,
     canvas,
     card,
@@ -72,7 +73,7 @@ export function tokens(t = {}) {
     input: t.input ?? t.border,
     ring: t.accent,
     text: t.foreground,
-    dim: t.dim,
+    dim: t.muted ?? t.dim,
     done: t.done ?? t.ansi2,
     selection: t.selection,
   };
@@ -106,6 +107,22 @@ export function bodyText(text, c, size = T.body) {
 
 export function mutedText(text, c, size = T.small) {
   return div().text_size(size).text_color(c.dim).child(text);
+}
+
+export function statusLabel(text, tone, c, pending = false) {
+  return h_flex().items_center().gap(6)
+    .child(div().size(6).flex_none().rounded_full().bg(tone)
+      .when(pending && !c.reduceMotion, el => el.loop("opacity", { from: 0.3, to: 1, period: 1100 })))
+    .child(mutedText(text, c));
+}
+
+// Native transitions run between layout snapshots. A stable id keeps ordinary
+// redraws (including the account countdown) from replaying an entrance.
+export function reveal(el, id, c, delay = 0) {
+  if (c.reduceMotion) return el.id(id);
+  return el.id(id).relative().top(c.entering ? 7 : 0).opacity(c.entering ? 0.35 : 1)
+    .transition("top", { duration: 340, delay, easing: "ease-out" })
+    .transition("opacity", { duration: 240, delay, easing: "ease-out" });
 }
 
 export function card(c, padding = G.lg, gap = G.md) {
@@ -184,33 +201,48 @@ export function iconButton(id, glyph, label, onClick, c, options = {}) {
   });
 }
 
-/** Segmented tabs: selected state is surface + border, hover is neutral. */
-export function segmented(id, items, value, onChange, c) {
-  return h_flex().id(id).min_h(H.control).flex_wrap().items_center().gap(2).p(2).rounded(R.card)
-    .bg(c.secondary).border_1().border_color(c.border)
+/** Underline page tabs and keep local filters grouped in a segmented control. */
+export function segmented(id, items, value, onChange, c, slot = 0) {
+  const pages = id === "analytics-pages";
+  const current = items.findIndex(item => item.key === value);
+  const gap = pages ? G.xs : 2;
+  const track = h_flex().id(id).relative().min_h(H.control).flex_wrap().items_center().gap(gap)
+    .when(pages, el => el.border_b(1).border_color(c.border))
+    .when(!pages, el => el.p(2).rounded(R.card).bg(c.secondary).border_1().border_color(c.border));
+  // The indicator shares one identity across clicks. Narrow, wrapping controls
+  // keep their selection on the button itself.
+  if (slot && current >= 0) track.child(div().id(`${id}-indicator`).absolute()
+    .left((pages ? 0 : 2) + current * (slot + gap)).w(slot)
+    .when(pages, el => el.bottom(0).h(2).rounded_full().bg(c.done))
+    .when(!pages, el => el.top(2).h(H.compact).rounded(R.control).bg(c.card).border_1().border_color(c.border))
+    .when(!c.reduceMotion, el => el.transition("left", { duration: 210, easing: "ease-out" })));
+  return track
     .children(items.map((item, index) => {
       const selected = value === item.key;
-      return Button.new(`${id}-${item.key}`).h(H.compact).px(8).items_center().justify_center().rounded(R.control)
-        .border_1().border_color(selected ? c.border : c.secondary)
-        .bg(selected ? c.card : c.secondary)
+      return Button.new(`${id}-${item.key}`).h(pages ? 36 : H.compact).items_center().justify_center()
+        .when(slot, el => el.w(slot).flex_none().rounded(R.control))
+        .when(!slot && pages, el => el.px(6).border_b(2).border_color(selected ? c.done : c.canvas))
+        .when(!slot && !pages, el => el.px(8).rounded(R.control)
+          .border_1().border_color(selected ? c.border : c.secondary).bg(selected ? c.card : c.secondary))
         .selected(selected)
         .set_position(index + 1, items.length)
         .cursor_pointer()
         .accessibility_label(item.label)
         .when(!selected, (el) => el.hover((style) => style.bg(c.subtle)))
-        .focus((style) => style.border_color(c.ring))
+        .focus(style => slot ? style.border_1().border_color(c.ring)
+          : pages ? style.bg(c.subtle) : style.border_color(c.ring))
         .on_click((_event, cx) => {
           if (selected) return;
           onChange(item.key, cx);
           cx.notify();
         })
-        .child(div().text_size(T.small).font_medium().text_color(selected ? c.text : c.mutedForeground).child(item.label));
+        .child(div().text_size(pages ? T.body : T.small).font_medium().text_color(selected ? c.text : c.mutedForeground).child(item.label));
     }));
 }
 
 /** A controlled native toggle, drawn in the same neutral language as the rest. */
 export function toggleSwitch(id, checked, onChange, c, options = {}) {
-  return Toggle.new(id).w(36).h(20).p(2).items_center().rounded_full()
+  return Toggle.new(id).w(36).h(20).relative().rounded_full()
     .bg(checked ? c.primary : c.secondary).border_1().border_color(checked ? c.primary : c.input)
     .cursor_pointer().pressed(checked)
     .accessibility_label(options.label ?? "Toggle")
@@ -220,9 +252,9 @@ export function toggleSwitch(id, checked, onChange, c, options = {}) {
     })
     .hover((style) => style.border_color(checked ? c.primary : c.input))
     .focus((style) => style.border_color(c.ring))
-    .child(div().size(14).flex_none().rounded_full()
+    .child(div().id(`${id}-thumb`).size(14).absolute().top(2).left(checked ? 18 : 2).rounded_full()
       .bg(checked ? c.primaryForeground : c.mutedForeground)
-      .when(checked, (el) => el.ml(16)));
+      .when(!c.reduceMotion, el => el.transition("left", { duration: 160, easing: "ease-out" })));
 }
 
 export function controlInput(el, c) {
