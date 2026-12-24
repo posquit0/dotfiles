@@ -6,7 +6,7 @@
 <!-- slidedeck 스킬 생성 표식 — 덱 탐색·일괄 마이그레이션의 기준이므로 지우거나 이름을 바꾸지 않는다.
      찾기: grep -rl slidedeck-version --include='*.html' .   /   버전은 템플릿이 바뀔 때만 갱신한다 -->
 <meta name="generator" content="slidedeck">
-<meta name="slidedeck-version" content="2026-11-13">
+<meta name="slidedeck-version" content="2026-12-24">
 <title>{{제목}}</title>
 <!-- 폰트는 유일하게 허용되는 외부 리소스 (오프라인이면 시스템 폰트로 자연 강등) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -63,12 +63,9 @@ body{
   padding:clamp(28px,5vh,64px) clamp(24px,6vw,96px) calc(var(--chrome-h) + clamp(20px,4vh,48px));
   overflow-y:auto;
 }
-.slide.active{display:flex;animation:slidein .35s ease;}
+.slide.active{display:flex;}
 @keyframes slidein{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
-@media (prefers-reduced-motion: reduce){
-  .slide.active{animation:none;}
-  .frag{transition:none;}
-}
+
 body[data-mode="doc"]{overflow:visible;height:auto;} /* 문서(window) 스크롤로 전환 — scroll 이벤트 동기화용 */
 body[data-mode="doc"] .deck{height:auto;padding-bottom:var(--chrome-h);}
 body[data-mode="doc"] .slide{
@@ -275,7 +272,8 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
 .tabs .tab-btn:hover{border-color:var(--ink);color:var(--ink);}
 .tabs .tab-btn.on{background:var(--ink);color:#fff;border-color:var(--ink);}
 .tabs .tab-panel{display:none;}
-.tabs .tab-panel.on{display:block;animation:slidein .25s ease;}
+.tabs .tab-panel.on{display:block;}
+.motion .tabs .tab-panel.on{animation:slidein .25s ease;}
 
 /* ---------- interactive: terminal demo player (클릭할 때마다 한 박자씩 재생) ---------- */
 .term{background:var(--panel);border-radius:var(--radius);overflow:hidden;cursor:pointer;user-select:none;}
@@ -310,14 +308,60 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
 .footnote{margin-top:auto;padding-top:18px;font-size:clamp(14px,1.5vw,18px);color:var(--ink-soft);line-height:1.6;}
 .spacer{height:14px;}
 
+/* 발표 중에는 활성 장에만 .motion이 붙는다. 본래 레이아웃은 항상 완성 상태다. */
+@keyframes deck-rise{from{opacity:0;translate:0 12px;}}
+@keyframes deck-flow{to{stroke-dashoffset:-96;}}
+@keyframes deck-draw{from{stroke-dashoffset:1;}}
+@keyframes deck-grow{from{scale:0 1;}}
+@keyframes deck-pulse{from{opacity:.3;}to{opacity:1;}}
+@keyframes deck-pack{from{translate:var(--dx,0px) var(--dy,0px);opacity:.4;}}
+@media screen and (prefers-reduced-motion:no-preference){
+  .slide.motion{animation:slidein .28s ease;}
+  .motion > :is(h1,h2,.lede,.cols,.pipe,.cake,.stamprow,.tablewrap,.tabs,svg.dgm):not(.frag),
+  .motion .cascade > :not(.frag){animation:deck-rise .42s ease-out var(--delay,160ms) backwards;}
+  .motion > :is(h1,h2):not(.frag){animation-delay:40ms;}
+  .motion > .lede:not(.frag){animation-delay:100ms;}
+  .motion .stream:not(.gone){stroke-dasharray:5 19;animation:deck-flow 1.8s linear infinite;}
+  .motion .draw{stroke-dasharray:1;animation:deck-draw .85s ease-out var(--delay,180ms) backwards;}
+  .motion .extend{transform-box:fill-box;transform-origin:left center;animation:deck-grow .7s ease-out var(--delay,180ms) backwards;}
+  .motion .pulse{animation:deck-pulse .45s ease-out var(--delay,180ms) backwards;}
+  .motion .pack{animation:deck-pack .9s cubic-bezier(.2,.75,.25,1) var(--delay,220ms) backwards;}
+  /* 슬라이드 전용 CSS 예시. 해당 장을 빼면 이 블록도 제거한다. */
+  @keyframes repack-ready{50%{fill:var(--accent);}}
+  #repack.motion .repack-result{animation:repack-ready .6s 1.45s ease-in-out;}
+}
+.count-up{display:inline-block;position:relative;font-variant-numeric:tabular-nums;}
+/* 원래 숫자는 접근성 트리와 레이아웃에 보존한다. */
+.motion .count-up[data-now]{-webkit-text-fill-color:transparent;}
+.motion .count-up[data-now]::after{
+  content:attr(data-now) / "";position:absolute;inset:0;text-align:right;-webkit-text-fill-color:currentColor;
+}
+.chart [data-tip]{cursor:crosshair;}
+.chart [data-tip]:focus-visible{outline:3px solid var(--accent);outline-offset:3px;}
+#chart-tip{position:fixed;z-index:100;pointer-events:none;background:var(--panel);color:var(--panel-ink);
+  padding:8px 12px;border-radius:8px;max-width:min(85vw,380px);font-size:17px;}
+button.zoom{display:block;border:0;background:none;cursor:zoom-in;max-width:100%;}
+button.zoom img{display:block;max-width:100%;height:auto;}
+#slide-zoom{margin:auto;border:0;background:transparent;cursor:zoom-out;}
+#slide-zoom::backdrop{background:rgba(10,21,40,.88);}
+#slide-zoom img{display:block;max-width:92vw;max-height:88vh;}
+@media (prefers-reduced-motion:reduce),print{
+  *,*::before,*::after{animation:none!important;transition:none!important;}
+}
+@media print{
+  #slide-zoom,#slide-zoom::backdrop,#chart-tip{display:none!important;}
+  .motion .count-up[data-now]{-webkit-text-fill-color:currentColor;}
+  .motion .count-up[data-now]::after{display:none;}
+}
+
 /* PDF 내보내기: 하단 바 PDF 버튼 또는 P 키 → 인쇄. 인터랙티브 요소는 모두 펼쳐진 상태로 인쇄됨 */
 @page{size:1280px 720px;margin:0;} /* 16:9 가로 — 기본 A4 세로로 떨어지면 슬라이드가 잘린다 */
 @media print{
   /* 브라우저는 인쇄 시 배경색·그라디언트를 기본으로 버린다. 덱은 배경이 곧 내용이므로 강제로 유지 */
   *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
   html,body{margin:0 !important;height:auto !important;overflow:visible;}
-  .deck{height:auto;}
-  .slide{display:flex !important;position:relative;inset:auto;
+  .deck,body[data-mode="doc"] .deck{height:auto;padding-bottom:0;}
+  .slide,body[data-mode="doc"] .slide{display:flex !important;position:relative;inset:auto;
          page-break-after:always;break-after:page;break-inside:avoid;
          width:1280px;height:720px;min-height:0;overflow:hidden;animation:none;border-bottom:none;}
   .slide:last-of-type{page-break-after:auto;break-after:auto;} /* 끝에 빈 페이지가 붙지 않게 */
@@ -352,7 +396,7 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
 <section class="slide">
   <div class="eyebrow"><span class="no">02</span>AGENDA</div>
   <h2>오늘 다룰 내용</h2>
-  <div class="cols c3">
+  <div class="cols c3 cascade">
     <div class="card">
       <span class="tag">PART 1 · {{파트명}}</span>
       <ul class="dot">
@@ -396,7 +440,7 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
 <section class="slide">
   <div class="eyebrow"><span class="no">04</span>PART 1 · {{파트명}}</div>
   <h2>{{대상}} — 무엇이 좋고 무엇이 문제인가</h2>
-  <div class="cols c2" style="margin-top:18px;">
+  <div class="cols c2 cascade" style="margin-top:18px;">
     <div class="card tint-g">
       <span class="tag" style="color:var(--green)">좋은 점</span>
       <ul class="tick">
@@ -539,7 +583,7 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
     <rect class="nd" x="38" y="112" width="300" height="62" rx="10"/>
     <text class="nt" x="54" y="139">{{노드}}</text>
     <text class="ns" x="54" y="159">{{부제}}</text>
-    <path class="fl" marker-end="url(#dgm-arrow)" d="M188,174 V228"/>
+    <path class="fl stream" marker-end="url(#dgm-arrow)" d="M188,174 V228"/>
     <text class="fx" x="200" y="206">{{포트·프로토콜}}</text>
     <rect class="nd key" x="38" y="232" width="300" height="86" rx="10"/>
     <text class="nt" x="54" y="260">{{주인공 노드}}</text>
@@ -547,7 +591,7 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
 
     <!-- 가운데 허브 -->
     <text class="zc" x="436" y="176">{{허브 소유자}}</text>
-    <rect class="nd hub" x="432" y="188" width="316" height="104" rx="14"/>
+    <rect class="nd hub pulse" x="432" y="188" width="316" height="104" rx="14"/>
     <text class="nt" x="452" y="224">{{허브}}</text>
     <text class="ns" x="452" y="246">{{부제}}</text>
 
@@ -556,13 +600,13 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
     <text class="zt" x="836" y="74">{{경계 이름}} <tspan class="zc">· {{역할}}</tspan></text>
     <rect class="nd key" x="842" y="112" width="300" height="86" rx="10"/>
     <text class="nt" x="858" y="140">{{노드}}</text>
-    <path class="fl" marker-end="url(#dgm-arrow)" d="M992,198 V252"/>
+    <path class="fl stream" marker-end="url(#dgm-arrow)" d="M992,198 V252"/>
     <rect class="nd" x="842" y="256" width="300" height="62" rx="10"/>
     <text class="nt" x="858" y="283">{{종착 노드}}</text>
 
     <!-- 경계를 넘는 흐름: 직각으로만 꺾는다 -->
-    <path class="fl" marker-end="url(#dgm-arrow)" d="M338,275 H386 V240 H428"/>
-    <path class="fl" marker-end="url(#dgm-arrow)" d="M748,240 H790 V155 H838"/>
+    <path class="fl stream" marker-end="url(#dgm-arrow)" d="M338,275 H386 V240 H428"/>
+    <path class="fl stream" marker-end="url(#dgm-arrow)" d="M748,240 H790 V155 H838"/>
 
     <!-- (선택) 폐기된 경로: 대안을 함께 보여줄 때만 -->
     <path class="gone" d="M188,346 V402 H992 V346"/>
@@ -576,9 +620,78 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
   <p class="footnote">{{그림에서 가져갈 한 문장.}}</p>
 </section>
 
-<!-- 11. 요약: dot 복기 + stamprow 도장 + 참고 자료 카드 -->
+<!-- 11. 수치 변화 예시. 실제 자료에 맞춰 값·좌표·툴팁·요약을 함께 바꾸거나 이 장을 삭제한다. -->
 <section class="slide">
-  <div class="eyebrow"><span class="no">11</span>SUMMARY</div>
+  <div class="eyebrow"><span class="no">11</span>EXAMPLE · 모션 예시</div>
+  <h2>오후 2시에 요청이 <mark>가장 많았습니다</mark></h2>
+  <div class="cols c2">
+    <div class="card">
+      <span class="tag">예시 데이터 · 시간당 요청 수</span>
+      <p class="lede">14시 <strong class="count-up">1,200</strong>건</p>
+      <svg class="chart" viewBox="0 0 440 210" role="group" aria-label="12시부터 15시까지 시간당 요청 건수">
+        <path d="M35 165H405" stroke="var(--line)"/>
+        <path class="draw" pathLength="1" d="M40 105L160 75L280 45L400 95" stroke="var(--accent)" stroke-width="4" fill="none"/>
+        <g fill="var(--accent)">
+          <circle cx="40" cy="105" r="7" data-tip="12시 · 600건"/>
+          <circle cx="160" cy="75" r="7" data-tip="13시 · 900건"/>
+          <circle cx="280" cy="45" r="7" data-tip="14시 · 1,200건"/>
+          <circle cx="400" cy="95" r="7" data-tip="15시 · 700건"/>
+        </g>
+        <g font-size="17" fill="var(--ink)" text-anchor="middle">
+          <text x="40" y="87">600</text><text x="160" y="57">900</text>
+          <text x="280" y="27">1,200</text><text x="400" y="77">700</text>
+          <text x="40" y="194">12시</text><text x="160" y="194">13시</text>
+          <text x="280" y="194">14시</text><text x="400" y="194">15시</text>
+        </g>
+      </svg>
+    </div>
+    <div class="card">
+      <span class="tag">14시 · 요청 유형</span>
+      <p class="lede">조회 75% · 저장 25%</p>
+      <svg viewBox="0 0 440 210" role="img" aria-label="14시 요청 1,200건 중 조회 900건, 저장 300건">
+        <g font-size="17" fill="var(--ink)"><text x="0" y="38">조회 900건</text><text x="0" y="127">저장 300건</text></g>
+        <g fill="var(--paper)"><rect y="55" width="440" height="25" rx="5"/><rect y="144" width="440" height="25" rx="5"/></g>
+        <rect class="extend" y="55" width="330" height="25" rx="5" fill="var(--accent)"/>
+        <rect class="extend" y="144" width="110" height="25" rx="5" fill="var(--ink-soft)" style="--delay:280ms"/>
+      </svg>
+    </div>
+  </div>
+  <p class="footnote">정오부터 두 시간 동안 요청이 두 배로 늘었고, 15시에는 700건으로 줄었습니다.</p>
+</section>
+
+<!-- 12. 재배치 예시. 원위치는 --dx, --dy로 지정하고 최종 위치·크기를 SVG 자체에 기록한다. -->
+<section class="slide" id="repack">
+  <div class="eyebrow"><span class="no">12</span>EXAMPLE · 모션 예시</div>
+  <h2>파드 여섯 개를 <mark>노드 두 대</mark>에 배치합니다</h2>
+  <p class="lede">파드마다 필요한 자원이 같다고 가정한 예시입니다.</p>
+  <svg class="dgm" viewBox="0 0 1180 330" role="img" aria-label="노드 세 대에 두 개씩 있던 파드를 두 대에 세 개씩 재배치한 예시">
+    <text class="zt" x="30" y="38">배치 전 · 노드 3대</text>
+    <text class="zt repack-result" x="710" y="38">배치 후 · 노드 2대</text>
+    <g fill="white" stroke="var(--line)" stroke-width="2">
+      <rect x="30" y="60" width="400" height="68" rx="10"/><rect x="30" y="148" width="400" height="68" rx="10"/>
+      <rect x="30" y="236" width="400" height="68" rx="10"/>
+      <rect x="710" y="60" width="400" height="68" rx="10"/><rect x="710" y="148" width="400" height="68" rx="10"/>
+    </g>
+    <defs>
+      <rect id="repack-pod" width="116" height="44" rx="6"/>
+      <g id="repack-pair"><use href="#repack-pod"/><use href="#repack-pod" x="130"/></g>
+    </defs>
+    <use href="#repack-pair" x="44" y="72" fill="var(--accent)"/>
+    <use href="#repack-pair" x="44" y="160" fill="var(--green)"/>
+    <use href="#repack-pair" x="44" y="248" fill="var(--amber)"/>
+    <path d="M510 151H620M600 131L620 151L600 171" fill="none" stroke="var(--ink-soft)" stroke-width="4"/>
+    <use class="pack" href="#repack-pair" x="724" y="72" fill="var(--accent)" style="--dx:-680px"/>
+    <use class="pack" href="#repack-pair" x="724" y="160" fill="var(--green)" style="--dx:-680px;--delay:320ms"/>
+    <use class="pack" href="#repack-pod" x="984" y="72" fill="var(--amber)" style="--dx:-940px;--dy:176px;--delay:520ms"/>
+    <use class="pack" href="#repack-pod" x="984" y="160" fill="var(--amber)" style="--dx:-810px;--dy:88px;--delay:610ms"/>
+  </svg>
+  <p class="footnote">노드 한 대에는 파드를 최대 세 개까지 배치할 수 있습니다. 색은 기존 노드를 나타냅니다.</p>
+</section>
+
+
+<!-- 13. 요약: dot 복기 + stamprow 도장 + 참고 자료 카드 -->
+<section class="slide">
+  <div class="eyebrow"><span class="no">13</span>SUMMARY</div>
   <h2>한 장 요약</h2>
   <div class="cols c2" style="margin-top:6px;">
     <div>
@@ -602,6 +715,9 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
 </section>
 
 </div>
+
+<div id="chart-tip" hidden aria-hidden="true"></div>
+<dialog id="slide-zoom" aria-label="이미지 확대 · 클릭 또는 Esc로 닫기"></dialog>
 
 <!-- 하단 조작 바: 목차 · 현재 챕터 · 진행바 · 위치 · ◀▶ · 모드 토글 · 도움말 -->
 <div id="chrome" role="toolbar" aria-label="슬라이드 조작">
@@ -678,6 +794,98 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
     s.setAttribute('data-n', (i + 1) + ' / ' + total);
   });
 
+  // 모션은 슬라이드 이동을 기다리게 하지 않는다. 숨김·출력·동작 줄이기 전환 시 바로 정리한다.
+  var motionMedia = matchMedia('screen and (prefers-reduced-motion: no-preference)');
+  var running = null;
+  var tip = document.getElementById('chart-tip');
+  var zoom = document.getElementById('slide-zoom');
+
+  function countUp(el, signal){
+    if (!CSS.supports('content', 'attr(data-now) / ""')) return;
+    var text = el.textContent.trim();
+    if (!/^-?\d+(,\d{3})*(\.\d+)?$/.test(text)) return;
+    var value = Number(text.replace(/,/g, ''));
+    var places = (text.split('.')[1] || '').length;
+    var fmt = new Intl.NumberFormat('en-US', {
+      useGrouping:text.includes(','), minimumFractionDigits:places, maximumFractionDigits:places
+    });
+    var start = performance.now(), frame;
+    function finish(){
+      cancelAnimationFrame(frame);
+      el.removeAttribute('data-now');
+    }
+    function tick(now){
+      var t = Math.max(0, (now - start - 140) / 700);
+      if (t >= 1) return finish();
+      el.setAttribute('data-now', fmt.format(value * (1 - Math.pow(1 - t, 3))));
+      frame = requestAnimationFrame(tick);
+    }
+    signal.addEventListener('abort', finish, {once:true});
+    tick(start);
+  }
+
+  function customMotion(slide, signal){
+    // 슬라이드 전용 JS 위치. slide.id로 범위를 좁히고 signal로 종료 시 정리한다.
+  }
+
+  function stopMotion(){
+    tip.hidden = true;
+    if (zoom.open) zoom.close();
+    if (!running) return;
+    running.slide.classList.remove('motion');
+    running.controller.abort();
+    running = null;
+  }
+  function syncMotion(){
+    var slide = slides[idx];
+    var play = mode === 'present' && !document.hidden && motionMedia.matches;
+    if (play && running && running.slide === slide) return;
+    stopMotion();
+    if (!play) return;
+    var controller = new AbortController();
+    running = {slide:slide, controller:controller};
+    slide.classList.add('motion');
+    slide.querySelectorAll('.count-up').forEach(function(el){ countUp(el, controller.signal); });
+    customMotion(slide, controller.signal);
+  }
+  motionMedia.addEventListener('change', syncMotion);
+  document.addEventListener('visibilitychange', syncMotion);
+  window.addEventListener('beforeprint', stopMotion);
+  window.addEventListener('afterprint', syncMotion);
+
+  deck.querySelectorAll('.cascade').forEach(function(group){
+    Array.from(group.children).forEach(function(el, i){
+      if (!el.style.getPropertyValue('--delay')) el.style.setProperty('--delay', (160 + Math.min(i, 5) * 75) + 'ms');
+    });
+  });
+  deck.querySelectorAll('.chart [data-tip]').forEach(function(point){
+    point.setAttribute('tabindex','0');
+    if (!point.hasAttribute('aria-label')) point.setAttribute('aria-label',point.dataset.tip);
+    function hover(){
+      if (toc.classList.contains('on') || help.classList.contains('on')) return;
+      var box = point.getBoundingClientRect();
+      tip.textContent = point.dataset.tip;
+      tip.hidden = false;
+      tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, box.left + box.width/2 - tip.offsetWidth/2)) + 'px';
+      tip.style.top = (box.top > tip.offsetHeight + 14 ? box.top - tip.offsetHeight - 10 : box.bottom + 10) + 'px';
+    }
+    function hide(){ tip.hidden = true; }
+    point.addEventListener('pointerenter', hover);
+    point.addEventListener('pointerleave', hide);
+    point.addEventListener('focus', hover);
+    point.addEventListener('blur', hide);
+  });
+  window.addEventListener('scroll', function(){ tip.hidden = true; }, true);
+  deck.querySelectorAll('button.zoom').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var img = btn.querySelector('img');
+      zoom.replaceChildren(img.cloneNode());
+      zoom.showModal();
+    });
+  });
+  zoom.addEventListener('click', function(){ zoom.close(); });
+
+
   function show(i, revealFrags){
     idx = Math.max(0, Math.min(total - 1, i));
     var cur = slides[idx];
@@ -691,6 +899,7 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
     sync();
   }
   function sync(){
+    syncMotion();
     posText.textContent = pad(idx + 1) + ' / ' + pad(total);
     barFill.style.width = ((idx + 1) / total * 100).toFixed(2) + '%';
     chName.textContent = chapters[idx] || '';
@@ -773,8 +982,8 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
     });
   }
   function closeOverlays(){ toc.classList.remove('on'); help.classList.remove('on'); }
-  function toggleToc(){ help.classList.remove('on'); toc.classList.toggle('on'); }
-  function toggleHelp(){ help.classList.toggle('on'); }
+  function toggleToc(){ tip.hidden = true; help.classList.remove('on'); toc.classList.toggle('on'); }
+  function toggleHelp(){ tip.hidden = true; help.classList.toggle('on'); }
   function toggleFullscreen(){
     if (!document.fullscreenElement) { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }
     else document.exitFullscreen();
@@ -791,9 +1000,9 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
   document.getElementById('btnHelp').addEventListener('click', toggleHelp);
 
   document.addEventListener('keydown', function(e){
-    if (e.metaKey || e.ctrlKey || e.altKey) return; // 브라우저 단축키(⌘P 등)는 건드리지 않음
+    if (zoom.open || e.metaKey || e.ctrlKey || e.altKey) return; // 브라우저 단축키(⌘P 등)는 건드리지 않음
     var k = e.key;
-    if (k === 'Escape') { closeOverlays(); return; }
+    if (k === 'Escape') { tip.hidden = true; closeOverlays(); return; }
     if (toc.classList.contains('on')) { if (k === 'o' || k === 'O') toggleToc(); return; }
     // 버튼에 포커스가 있을 때 Space는 그 버튼의 클릭이므로 중복 처리하지 않음
     if (k === ' ' && e.target && e.target.tagName === 'BUTTON') return;
@@ -814,6 +1023,7 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
     if (mode !== 'doc' || scrollTick) return;
     scrollTick = setTimeout(function(){
       scrollTick = null;
+      if (mode !== 'doc') return;
       var mid = window.innerHeight * .35, best = 0;
       for (var i = 0; i < total; i++){
         if (slides[i].getBoundingClientRect().top <= mid) best = i; else break;
@@ -828,7 +1038,7 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
     tx = e.touches[0].clientX; ty = e.touches[0].clientY;
   }, {passive:true});
   document.addEventListener('touchend', function(e){
-    if (tx === null || mode !== 'present') { tx = ty = null; return; }
+    if (zoom.open || tx === null || mode !== 'present') { tx = ty = null; return; }
     var dx = e.changedTouches[0].clientX - tx;
     var dy = e.changedTouches[0].clientY - ty;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { dx < 0 ? next() : prev(); }
@@ -862,17 +1072,27 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
     }
     function typewriter(el, done){
       var txt = el.getAttribute('data-txt') || '';
-      el.textContent = '';
       el.style.display = 'block';
+      if (!running){ done(); return; }
+      var signal = running.controller.signal;
+      function finish(){
+        clearInterval(timer);
+        signal.removeEventListener('abort', finish);
+        el.textContent = txt;
+        el.classList.remove('typing');
+        done();
+      }
+      el.textContent = '';
       el.classList.add('typing');
       var i = 0;
-      var t = setInterval(function(){
+      var timer = setInterval(function(){
         el.textContent = txt.slice(0, ++i);
-        if (i >= txt.length){ clearInterval(t); el.classList.remove('typing'); done(); }
+        if (i >= txt.length) finish();
       }, 26);
+      signal.addEventListener('abort', finish, {once:true});
     }
     function step(){
-      if (busy) return;
+      if (busy || mode !== 'present') return;
       if (pos >= lines.length){ reset(); return; }
       var ln = lines[pos];
       if (ln.classList.contains('cmd')){

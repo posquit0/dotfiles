@@ -12,12 +12,20 @@ Create reports, slide decks, and interactive implementation plans as single HTML
 | Skill | What it makes |
 |---|---|
 | `report` | One-page report read top to bottom: sticky table of contents, tables, callouts, code, tabs and mermaid diagrams. Light/dark, print-to-PDF. |
-| `slidedeck` | Slide deck for presenting: keyboard navigation, TOC overlay, document mode, fragments, terminal demo, SVG diagrams. 16:9 print-to-PDF. |
+| `slidedeck` | Slide deck with automatic motion, keyboard navigation, TOC, document mode, fragments, terminal demos and SVG diagrams. Prints to 16:9 PDF. |
 | `plan` | Interactive implementation plan in English and Korean with diagrams, code, comments and optional decisions. |
 
 The `report` and `slidedeck` skills use fixed templates with customizable content
 and accent colors. Their files carry `<meta name="generator">` plus a template version meta
 so they can be found and migrated later.
+
+## Present a slide deck
+
+Slides animate on entry. Use the built-in effects for flows, charts, counters and
+object movement. For a custom animation, scope CSS to the slide and use the
+`customMotion(slide, signal)` hook for any JavaScript. See the
+[slide guide](skills/slidedeck/SKILL.md) for examples. Document mode, printing
+and reduced motion show the final state of automatic effects.
 
 ## Review an implementation plan
 
