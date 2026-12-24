@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* ── 테마: 덱마다 --accent / --accent-soft 두 개만 교체한다. 나머지 변수·구조 CSS는 수정하지 않는다.
+/* ── 테마: 공통 강조색은 --accent / --accent-soft로 정한다. 발표용 스타일은 .slide.ed와 각 장의 ID에 둔다.
    accent 예시:
      blue  (기본)  : #2F63E0 / #E3EBFB
      teal          : #0F8A7A / #DCF2EE
@@ -258,6 +258,94 @@ svg.dgm .fx{font:600 13px 'IBM Plex Mono',monospace;fill:var(--accent);}        
 svg.dgm .gone{stroke:var(--red);stroke-width:2.5;stroke-dasharray:8 6;fill:none;opacity:.5;}  /* 폐기된 경로 */
 svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opacity:.9;}
 
+/* 발표용 기본 구성. .sheet 안에서 내용에 맞게 그리드와 글자 크기를 정한다.
+   새 배치와 글꼴은 #슬라이드ID 아래에서 조정하고 공통 조작부는 그대로 둔다. */
+.slide.ed{
+  --display:Pretendard,"Apple SD Gothic Neo",-apple-system,"IBM Plex Sans KR",sans-serif;
+  --violet:#7445DA;--warm:#D45227;
+  word-break:keep-all;font-variant-numeric:tabular-nums;
+}
+.ed .sheet{container-type:inline-size;width:min(100%,164vh);margin:auto;}
+.ed .spread{
+  display:grid;grid-template-columns:var(--columns,1fr 1.1fr);
+  gap:4cqw;align-items:center;
+}
+.ed .spread>*{min-width:0;}
+.ed :is(h1,h2,.metric){
+  font-family:var(--display);font-weight:900;letter-spacing:-.05em;
+  line-height:1.1;margin:0;text-wrap:balance;
+}
+.ed h1{font-size:max(36px,7.6cqw);}
+.ed h2{font-size:max(28px,4.9cqw);}
+.ed .eyebrow{margin-bottom:2cqw;letter-spacing:.08em;}
+.ed .eyebrow .no::after{
+  content:"";display:inline-block;vertical-align:middle;width:3cqw;
+  height:1.5px;background:currentColor;margin-left:1cqw;
+}
+.ed .metric{font-size:11cqw;line-height:1;white-space:nowrap;letter-spacing:-.06em;}
+.ed .metric strong{font-weight:inherit;}
+.ed .metric small{font-size:.48em;letter-spacing:-.03em;margin-left:.08em;}
+.ed .spectral{color:var(--accent);font-style:normal;}
+@supports (background-clip:text){
+  .ed .spectral{
+    background:linear-gradient(105deg,var(--accent),var(--violet) 57%,var(--warm));
+    background-clip:text;color:transparent;
+  }
+}
+.ed .lede{margin-top:2cqw;font-size:max(19px,2cqw);line-height:1.55;color:var(--ink-soft);}
+.ed .art{display:block;width:100%;height:auto;}
+.ed .sources{
+  border-top:1px solid var(--line);padding-top:1.2cqw;margin-top:2cqw;
+  font-size:max(15px,1.4cqw);line-height:1.5;color:var(--ink-soft);
+}
+.ed .sources a{color:inherit;text-underline-offset:.2em;}
+/* 전환점 한 장에 쓸 수 있는 어두운 배경 */
+.ed.dark{
+  --ink:#F7F9FF;--ink-soft:#C7D2E9;--line:#ffffff38;--accent:#90BFFF;
+  --violet:#CFB2FF;--warm:#FFA27C;--accent-soft:#263A63;
+  color:var(--ink);background:radial-gradient(ellipse at 74% 42%,#202B56,transparent 62%),#0B1429;
+}
+.ed.dark :is(.card,.node,.layer,table.cmp,code.inline,.tab-btn){
+  --ink:#14233C;--ink-soft:#4A5A74;--accent:#2F63E0;--accent-soft:#E3EBFB;
+  color:var(--ink);
+}
+.ed.dark .tab-btn.on{color:white;}
+@media screen and (max-width:860px),screen and (max-aspect-ratio:1/1){
+  .ed .sheet{width:100%;}
+  .ed .spread{grid-template-columns:1fr;gap:5cqw;}
+  .ed .eyebrow,.ed .lede,.ed .sources{margin-block:4cqw;}
+  .ed h1{font-size:max(36px,10cqw);}
+  .ed h2{font-size:max(28px,7.8cqw);}
+  .ed .metric{font-size:16cqw;}
+  .ed .art{max-height:44vh;}
+}
+@media print{
+  .ed .sheet{width:100%;}
+}
+@media print,(forced-colors:active){
+  .ed .spectral{background:none;color:var(--accent);}
+}
+
+/* 슬라이드 전용 스타일 예시. 장을 삭제하면 같은 ID의 규칙도 제거한다. */
+#cover{background:radial-gradient(ellipse 43% 68% at 75% 48%,#acbfff44,transparent);}
+#cover .subject{display:block;font-size:.62em;margin-bottom:1.6cqw;}
+#cover .byline{margin-top:3cqw;font-size:max(17px,1.68cqw);color:var(--ink-soft);}
+#choice .tabbar{flex-direction:column;gap:0;margin-top:2.4cqw;}
+#choice .tab-btn{
+  text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;
+  padding:1.2cqw 0;background:none;color:var(--ink-soft);font-size:max(17px,1.8cqw);
+}
+#choice .tab-btn.on{color:var(--accent);}
+#choice .tab-btn.on::after{content:"→";float:right;}
+#choice .tab-panel p{margin-top:1cqw;}
+#choice .tab-panel{padding-block:1cqw;}
+body[data-mode="doc"] #choice .tabbar{display:none;}
+@media print{#choice .tabbar{display:none;}}
+#peak .metric{color:var(--accent);}
+#repack .metric{margin-top:2cqw;}
+#repack .metric strong{color:var(--warm);}
+
+
 /* ---------- interactive: fragments (순차 공개 — → 키가 조각을 먼저 공개한 뒤 슬라이드를 넘김) ---------- */
 .frag{opacity:0;transform:translateY(6px);transition:opacity .3s ease,transform .3s ease;}
 .frag.on{opacity:1;transform:none;}
@@ -318,17 +406,18 @@ svg.dgm .goneT{font:600 14px 'IBM Plex Sans KR',sans-serif;fill:var(--red);opaci
 @media screen and (prefers-reduced-motion:no-preference){
   .slide.motion{animation:slidein .28s ease;}
   .motion > :is(h1,h2,.lede,.cols,.pipe,.cake,.stamprow,.tablewrap,.tabs,svg.dgm):not(.frag),
+  .ed.motion :is(h1,h2,.lede,.metric):not(.frag):not(.cascade > *),
   .motion .cascade > :not(.frag){animation:deck-rise .42s ease-out var(--delay,160ms) backwards;}
-  .motion > :is(h1,h2):not(.frag){animation-delay:40ms;}
-  .motion > .lede:not(.frag){animation-delay:100ms;}
+  .motion > :is(h1,h2):not(.frag),.ed.motion :is(h1,h2):not(.frag):not(.cascade > *){animation-delay:40ms;}
+  .motion > .lede:not(.frag),.ed.motion .lede:not(.frag):not(.cascade > *){animation-delay:100ms;}
   .motion .stream:not(.gone){stroke-dasharray:5 19;animation:deck-flow 1.8s linear infinite;}
   .motion .draw{stroke-dasharray:1;animation:deck-draw .85s ease-out var(--delay,180ms) backwards;}
   .motion .extend{transform-box:fill-box;transform-origin:left center;animation:deck-grow .7s ease-out var(--delay,180ms) backwards;}
   .motion .pulse{animation:deck-pulse .45s ease-out var(--delay,180ms) backwards;}
   .motion .pack{animation:deck-pack .9s cubic-bezier(.2,.75,.25,1) var(--delay,220ms) backwards;}
   /* 슬라이드 전용 CSS 예시. 해당 장을 빼면 이 블록도 제거한다. */
-  @keyframes repack-ready{50%{fill:var(--accent);}}
-  #repack.motion .repack-result{animation:repack-ready .6s 1.45s ease-in-out;}
+  @keyframes repack-ready{from{opacity:0;translate:0 8px;}}
+  #repack.motion .repack-result{animation:repack-ready .5s 1.45s ease-out backwards;}
 }
 .count-up{display:inline-block;position:relative;font-variant-numeric:tabular-nums;}
 /* 원래 숫자는 접근성 트리와 레이아웃에 보존한다. */
@@ -378,21 +467,63 @@ button.zoom img{display:block;max-width:100%;height:auto;}
 
 <div class="deck" id="deck">
 
-<!-- 1. 표지: eyebrow(영문 대문자 주제 라벨) + h1(핵심어는 accent 색 span) + lede(무엇을+왜) + meta -->
-<section class="slide title">
-  <div class="eyebrow">{{TOPIC LABEL · YYYY EDITION}}</div>
-  <h1>{{제목 앞부분}}<br><span style="color:var(--accent)">{{핵심 키워드}}</span></h1>
-  <div class="stamprow">
-    <span class="stamp ok big">✓ {{도장1}}</span>
-    <span class="stamp deny big">✕ {{도장2}}</span>
-  </div>
-  <p class="lede">{{무엇을 다루는가 — 한두 문장.}}<br>{{왜 지금 이 이야기인가.}}</p>
-  <div class="meta" style="margin-top:26px;">
-    {{N}} slides · 방향키 <span class="kbd">←</span> <span class="kbd">→</span> 로 넘기기 · <span class="kbd">O</span> 목차 · <span class="kbd">D</span> 문서 모드 · <span class="kbd">?</span> 단축키
+<!-- 발표용 기본 예시 모음. 순서를 그대로 따르지 말고 내용에 맞는 장만 골라 다시 구성한다.
+     1. 표지. 주제에 맞는 그림을 직접 그리거나, 한 문장이 더 강하면 그림 없이 제목을 확장한다. -->
+<section class="slide ed" id="cover">
+  <div class="sheet">
+    <div class="spread">
+      <div class="cascade">
+        <div class="eyebrow">{{TOPIC · YYYY}}</div>
+        <h1><span class="subject">{{주제}}</span> <em class="spectral">{{핵심}}<br>{{메시지}}</em></h1>
+        <p class="byline">{{발표자}}　·　{{날짜}}</p>
+      </div>
+      <svg class="art" viewBox="0 0 500 466" role="img" aria-label="서버, 네트워크, 서비스 세 층을 분리한 예시">
+        <defs>
+          <g id="cover-plate" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round">
+            <path d="M40 0L250 104 460 0V12L250 116 40 12Z" fill="currentColor"/>
+            <path d="M40 0L250 -104 460 0 250 104Z" fill="var(--accent-soft)"/>
+          </g>
+          <g id="cover-block" fill="currentColor" stroke="white" stroke-linejoin="round">
+            <path d="M-47 0L0 -24 47 0 0 24Z"/>
+            <path d="M-47 0L0 24V69L-47 45Z"/>
+            <path d="M47 0L0 24V69L47 45Z"/>
+            <path d="M-47 0L0 -24 47 0 0 24Z" fill="white" opacity=".35"/>
+            <path d="M47 0L0 24V69L47 45Z" fill="var(--panel)" opacity=".26"/>
+          </g>
+        </defs>
+        <path d="M40 140V340M250 36V444M460 140V340" fill="none" stroke="var(--accent)" stroke-dasharray="4 5"/>
+        <g class="pack" style="--dy:-86px">
+          <path d="M40 340L250 444 460 340V358L250 462 40 358Z" fill="var(--panel)"/>
+          <use href="#cover-plate" y="332" color="var(--ink)"/>
+          <path d="M62 332L250 239 438 332 250 425Z" fill="white" stroke="var(--accent)"/>
+          <path d="M104 332L250 259 396 332 250 405ZM151 332L250 283 349 332 250 381Z" stroke="var(--accent)" fill="none"/>
+          <path d="M71 362l4 2m5 2 4 2m5 3 4 2" stroke="white" stroke-width="4"/>
+        </g>
+        <g class="pulse" style="--delay:360ms">
+          <use href="#cover-plate" y="235" opacity=".78" color="var(--accent)"/>
+          <path class="draw" pathLength="1" d="M106 235H394M177 199L323 271M177 271L323 199" stroke="var(--accent)" stroke-width="3"/>
+          <g fill="var(--accent)" stroke="white" stroke-width="2">
+            <circle cx="106" cy="235" r="6"/><circle cx="394" cy="235" r="6"/>
+            <circle cx="177" cy="271" r="6"/><circle cx="323" cy="271" r="6"/>
+            <circle cx="250" cy="235" r="13"/>
+          </g>
+        </g>
+        <g class="pack" style="--dy:92px;--delay:420ms" color="var(--accent)">
+          <use href="#cover-plate" y="138"/>
+          <use href="#cover-block" x="250" y="36"/>
+          <use href="#cover-block" x="192" y="65" color="var(--violet)"/>
+          <use href="#cover-block" x="308" y="65"/>
+          <use href="#cover-block" x="134" y="94"/>
+          <use href="#cover-block" x="250" y="94"/>
+          <use href="#cover-block" x="366" y="94" color="var(--warm)"/>
+          <use href="#cover-block" x="250" y="152" color="var(--violet)"/>
+        </g>
+      </svg>
+    </div>
   </div>
 </section>
 
-<!-- 2. 아젠다: PART별 카드 (cols c3 + tag + ul.dot) -->
+<!-- 2. 아젠다가 필요한 긴 발표의 한 예시. PART별 카드 (cols c3 + tag + ul.dot) -->
 <section class="slide">
   <div class="eyebrow"><span class="no">02</span>AGENDA</div>
   <h2>오늘 다룰 내용</h2>
@@ -507,20 +638,31 @@ button.zoom img{display:block;max-width:100%;height:auto;}
   </div>
 </section>
 
-<!-- 7. 탭 전환: 대안·시나리오·전/후 비교를 한 슬라이드에서 전환하며 설명할 때 -->
-<section class="slide">
-  <div class="eyebrow"><span class="no">07</span>PART 2 · {{파트명}}</div>
-  <h2>{{주제}} — 시나리오별로 보기</h2>
-  <div class="tabs">
-    <div class="tabbar">
-      <button class="tab-btn on" type="button">{{탭 1}}</button>
-      <button class="tab-btn" type="button">{{탭 2}}</button>
-    </div>
-    <div class="tab-panel on">
-      <p class="lede">{{시나리오 1 설명}}</p>
-    </div>
-    <div class="tab-panel">
-      <p class="lede">{{시나리오 2 설명}}</p>
+<!-- 7. 선택에 따라 코드와 실행 결과를 함께 보여준다. 문서와 PDF에서는 두 결과를 모두 읽을 수 있다. -->
+<section class="slide ed" id="choice">
+  <div class="sheet">
+    <div class="tabs spread" style="--columns:4fr 5fr">
+      <div>
+        <div class="eyebrow"><span class="no">07</span>PART 2 · {{파트명}}</div>
+        <h2>첫 결과만 볼까,<br><em class="spectral">전부 볼까?</em></h2>
+        <p class="lede">조건에 맞는 값이 여러 개일 때 어떤 결과가 필요한지부터 정합니다.</p>
+        <div class="tabbar">
+          <button class="tab-btn on" type="button">find · 첫 번째 값</button>
+          <button class="tab-btn" type="button">filter · 모든 값</button>
+        </div>
+      </div>
+      <div>
+        <div class="tab-panel on">
+          <pre class="code">[2, 4, 6].<span class="k">find</span>(n =&gt; n &gt; 2)
+<span class="s">// 4</span></pre>
+          <p><strong>find</strong>는 4를 찾으면 탐색을 끝냅니다.</p>
+        </div>
+        <div class="tab-panel">
+          <pre class="code">[2, 4, 6].<span class="k">filter</span>(n =&gt; n &gt; 2)
+<span class="s">// [4, 6]</span></pre>
+          <p><strong>filter</strong>는 조건에 맞는 4와 6을 새 배열에 담습니다.</p>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -620,76 +762,96 @@ button.zoom img{display:block;max-width:100%;height:auto;}
   <p class="footnote">{{그림에서 가져갈 한 문장.}}</p>
 </section>
 
-<!-- 11. 수치 변화 예시. 실제 자료에 맞춰 값·좌표·툴팁·요약을 함께 바꾸거나 이 장을 삭제한다. -->
-<section class="slide">
-  <div class="eyebrow"><span class="no">11</span>EXAMPLE · 모션 예시</div>
-  <h2>오후 2시에 요청이 <mark>가장 많았습니다</mark></h2>
-  <div class="cols c2">
-    <div class="card">
-      <span class="tag">예시 데이터 · 시간당 요청 수</span>
-      <p class="lede">14시 <strong class="count-up">1,200</strong>건</p>
-      <svg class="chart" viewBox="0 0 440 210" role="group" aria-label="12시부터 15시까지 시간당 요청 건수">
-        <path d="M35 165H405" stroke="var(--line)"/>
-        <path class="draw" pathLength="1" d="M40 105L160 75L280 45L400 95" stroke="var(--accent)" stroke-width="4" fill="none"/>
-        <g fill="var(--accent)">
-          <circle cx="40" cy="105" r="7" data-tip="12시 · 600건"/>
-          <circle cx="160" cy="75" r="7" data-tip="13시 · 900건"/>
-          <circle cx="280" cy="45" r="7" data-tip="14시 · 1,200건"/>
-          <circle cx="400" cy="95" r="7" data-tip="15시 · 700건"/>
-        </g>
-        <g font-size="17" fill="var(--ink)" text-anchor="middle">
-          <text x="40" y="87">600</text><text x="160" y="57">900</text>
-          <text x="280" y="27">1,200</text><text x="400" y="77">700</text>
-          <text x="40" y="194">12시</text><text x="160" y="194">13시</text>
-          <text x="280" y="194">14시</text><text x="400" y="194">15시</text>
-        </g>
-      </svg>
+<!-- 11. 숫자를 먼저 읽고 시간 추이를 따라가는 예시. 수치·좌표·툴팁·해석을 함께 교체한다. -->
+<section class="slide ed" id="peak">
+  <div class="sheet">
+    <div class="spread" style="--columns:1.7fr 1fr">
+      <div>
+        <div class="eyebrow"><span class="no">11</span>EXAMPLE · 모션 예시</div>
+        <h2>두 시간 사이에<br>요청이 <em class="spectral">두 배</em>가 됐습니다</h2>
+      </div>
+      <div>
+        <div class="metric"><strong class="count-up">1,200</strong><small>건</small></div>
+        <p class="soft">14시 요청 수</p>
+        <svg class="art" viewBox="0 0 400 28" role="img" aria-label="조회 75%, 저장 25%">
+          <rect class="extend" y="10" width="300" height="12" fill="var(--accent)"/>
+          <rect class="extend" x="300" y="10" width="100" height="12" fill="var(--violet)" style="--delay:650ms"/>
+        </svg>
+      </div>
     </div>
-    <div class="card">
-      <span class="tag">14시 · 요청 유형</span>
-      <p class="lede">조회 75% · 저장 25%</p>
-      <svg viewBox="0 0 440 210" role="img" aria-label="14시 요청 1,200건 중 조회 900건, 저장 300건">
-        <g font-size="17" fill="var(--ink)"><text x="0" y="38">조회 900건</text><text x="0" y="127">저장 300건</text></g>
-        <g fill="var(--paper)"><rect y="55" width="440" height="25" rx="5"/><rect y="144" width="440" height="25" rx="5"/></g>
-        <rect class="extend" y="55" width="330" height="25" rx="5" fill="var(--accent)"/>
-        <rect class="extend" y="144" width="110" height="25" rx="5" fill="var(--ink-soft)" style="--delay:280ms"/>
-      </svg>
-    </div>
+    <svg class="art chart" viewBox="0 0 1100 252" role="group" aria-label="12시부터 15시까지 시간당 요청 건수">
+      <path d="M54 65H1046M54 131H1046M54 197H1046" stroke="var(--line)"/>
+      <path class="draw" pathLength="1" d="M55 185L385 119L715 53L1045 163" stroke="var(--accent)" stroke-width="5" fill="none"/>
+      <g fill="var(--accent)" stroke="var(--paper)" stroke-width="3">
+        <circle cx="55" cy="185" r="9" data-tip="12시 · 600건"/>
+        <circle cx="385" cy="119" r="9" data-tip="13시 · 900건"/>
+        <circle cx="715" cy="53" r="12" data-tip="14시 · 1,200건"/>
+        <circle cx="1045" cy="163" r="9" data-tip="15시 · 700건"/>
+      </g>
+      <g font-size="21" font-weight="600" fill="var(--ink)" text-anchor="middle">
+        <text x="55" y="160">600</text><text x="385" y="94">900</text>
+        <text x="715" y="27" fill="var(--accent)">1,200</text><text x="1045" y="138">700</text>
+        <text x="55" y="231">12시</text><text x="385" y="231">13시</text>
+        <text x="715" y="231">14시</text><text x="1045" y="231">15시</text>
+      </g>
+    </svg>
+    <div class="sources">예시 데이터　·　14시 요청 중 900건(75%)은 조회, 300건(25%)은 저장이었습니다.</div>
   </div>
-  <p class="footnote">정오부터 두 시간 동안 요청이 두 배로 늘었고, 15시에는 700건으로 줄었습니다.</p>
 </section>
 
-<!-- 12. 재배치 예시. 원위치는 --dx, --dy로 지정하고 최종 위치·크기를 SVG 자체에 기록한다. -->
-<section class="slide" id="repack">
-  <div class="eyebrow"><span class="no">12</span>EXAMPLE · 모션 예시</div>
-  <h2>파드 여섯 개를 <mark>노드 두 대</mark>에 배치합니다</h2>
-  <p class="lede">파드마다 필요한 자원이 같다고 가정한 예시입니다.</p>
-  <svg class="dgm" viewBox="0 0 1180 330" role="img" aria-label="노드 세 대에 두 개씩 있던 파드를 두 대에 세 개씩 재배치한 예시">
-    <text class="zt" x="30" y="38">배치 전 · 노드 3대</text>
-    <text class="zt repack-result" x="710" y="38">배치 후 · 노드 2대</text>
-    <g fill="white" stroke="var(--line)" stroke-width="2">
-      <rect x="30" y="60" width="400" height="68" rx="10"/><rect x="30" y="148" width="400" height="68" rx="10"/>
-      <rect x="30" y="236" width="400" height="68" rx="10"/>
-      <rect x="710" y="60" width="400" height="68" rx="10"/><rect x="710" y="148" width="400" height="68" rx="10"/>
-    </g>
-    <defs>
-      <rect id="repack-pod" width="116" height="44" rx="6"/>
-      <g id="repack-pair"><use href="#repack-pod"/><use href="#repack-pod" x="130"/></g>
-    </defs>
-    <use href="#repack-pair" x="44" y="72" fill="var(--accent)"/>
-    <use href="#repack-pair" x="44" y="160" fill="var(--green)"/>
-    <use href="#repack-pair" x="44" y="248" fill="var(--amber)"/>
-    <path d="M510 151H620M600 131L620 151L600 171" fill="none" stroke="var(--ink-soft)" stroke-width="4"/>
-    <use class="pack" href="#repack-pair" x="724" y="72" fill="var(--accent)" style="--dx:-680px"/>
-    <use class="pack" href="#repack-pair" x="724" y="160" fill="var(--green)" style="--dx:-680px;--delay:320ms"/>
-    <use class="pack" href="#repack-pod" x="984" y="72" fill="var(--amber)" style="--dx:-940px;--dy:176px;--delay:520ms"/>
-    <use class="pack" href="#repack-pod" x="984" y="160" fill="var(--amber)" style="--dx:-810px;--dy:88px;--delay:610ms"/>
-  </svg>
-  <p class="footnote">노드 한 대에는 파드를 최대 세 개까지 배치할 수 있습니다. 색은 기존 노드를 나타냅니다.</p>
+<!-- 12. 전환점 예시. 왼쪽 그림과 오른쪽 결론을 연결하고, 수치는 실측과 가정을 구분한다. -->
+<section class="slide ed dark" id="repack">
+  <div class="sheet">
+    <div class="spread">
+      <svg class="art" viewBox="0 0 540 464" role="img" aria-label="노드 3대에 두 개씩 있던 파드 중 E와 F를 옮겨 노드 한 대를 비운 예시">
+        <defs>
+          <g id="repack-rack">
+            <path d="M28 30L88 0H505L445 30Z" fill="#637594"/>
+            <path d="M28 30H445V50H28Z" fill="#364B6F"/>
+            <path d="M445 30L505 0V20L445 50Z" fill="#263958"/>
+            <path d="M390 40H396M404 40H410M418 40H424" stroke="var(--accent)" stroke-width="4"/>
+          </g>
+          <g id="repack-pod" fill="currentColor" stroke="#FFFFFF99">
+            <path d="M0 0H108V72H0Z"/>
+            <path d="M0 0L44 -22H152L108 0Z"/>
+            <path d="M108 0L152 -22V50L108 72Z"/>
+            <path d="M0 0L44 -22H152L108 0Z" fill="white" opacity=".32"/>
+            <path d="M108 0L152 -22V50L108 72Z" fill="var(--panel)" opacity=".3"/>
+          </g>
+        </defs>
+        <use href="#repack-rack" y="94"/>
+        <use href="#repack-rack" y="244"/>
+        <path d="M28 424L88 394H505L445 424Z" stroke="var(--ink-soft)" stroke-width="2" stroke-dasharray="7 6" fill="none"/>
+        <text class="repack-result" x="267" y="455" text-anchor="middle" font-size="21" fill="var(--ink)">노드 한 대를 비웠습니다</text>
+        <g text-anchor="middle" font-size="30" font-weight="700" fill="var(--panel)">
+          <g color="var(--accent)">
+            <use href="#repack-pod" x="68" y="40"/><text x="122" y="86">A</text>
+            <use href="#repack-pod" x="202" y="40"/><text x="256" y="86">B</text>
+          </g>
+          <g color="var(--violet)">
+            <use href="#repack-pod" x="68" y="190"/><text x="122" y="236">C</text>
+            <use href="#repack-pod" x="202" y="190"/><text x="256" y="236">D</text>
+          </g>
+          <g class="pack" color="var(--warm)" style="--dx:-268px;--dy:300px;--delay:320ms">
+            <use href="#repack-pod" x="336" y="40"/><text x="390" y="86">E</text>
+          </g>
+          <g class="pack" color="var(--warm)" style="--dx:-134px;--dy:150px;--delay:540ms">
+            <use href="#repack-pod" x="336" y="190"/><text x="390" y="236">F</text>
+          </g>
+        </g>
+      </svg>
+      <div>
+        <div class="eyebrow"><span class="no">12</span>EXAMPLE · 모션 예시</div>
+        <h2>빈자리에<br><em class="spectral">파드를 채우면?</em></h2>
+        <div class="metric">3<small>대</small> → <strong>2<small>대</small></strong></div>
+        <p class="lede">노드마다 파드 3개가 들어갑니다. 세 번째 노드에서 E와 F를 옮기면 두 대로 같은 일을 처리할 수 있습니다.</p>
+      </div>
+    </div>
+    <div class="sources">가상 예시　·　여섯 파드가 같은 양의 자원을 요청하고 노드의 용량도 같다고 가정합니다.</div>
+  </div>
 </section>
 
-
-<!-- 13. 요약: dot 복기 + stamprow 도장 + 참고 자료 카드 -->
+<!-- 13. 참조용 요약 예시. 발표용은 표지 그림의 완성 상태와 다음 행동 한 문장으로 닫아도 좋다. -->
 <section class="slide">
   <div class="eyebrow"><span class="no">13</span>SUMMARY</div>
   <h2>한 장 요약</h2>
