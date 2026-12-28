@@ -1,7 +1,7 @@
 codex:
-  model: gpt-6-astra
+  model: gpt-6.3-astra
   model_reasoning_effort: high
-  service_tier: ultrafast
+  service_tier: fast
 
   # Cumulative file size limit for AGENTS.md file chains
   project_doc_max_bytes: 65536
