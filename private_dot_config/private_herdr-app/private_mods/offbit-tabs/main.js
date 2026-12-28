@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, closeOverlay, props, checking, theme, window, shared, layout, settings } from "herdr";
+import { h_flex, v_flex, Popup, ScrollHandle } from "gpui-base";
+import { spaces, panes, run, openOverlay, closeOverlay, props, checking, theme, window, shared, setShared, layout, settings } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -27,6 +27,24 @@ function label(tab, lead) {
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
 
+// Only the preview needs to redraw as the pointer moves. Popup paints beyond
+// the tab strip without taking focus or putting a window over the drop target.
+class DragPreview extends View {
+  update(data) { this.data = data; }
+
+  render() {
+    if (!this.data) return div();
+    const { x, y, name, icon, tint } = this.data, t = theme();
+    const motion = { response: 80, damping: 1 };
+    return Popup.new("tab-preview", div().size(1)).absolute().left(x + 14).top(y + 16)
+      .spring("left", motion).spring("top", motion).anchor("top_left")
+      .content(h_flex().h(33).px(12).gap(8).items_center().rounded(9).shadow_lg()
+        .border_1().border_color(t.accent).bg(t.popover).text_color(t.foreground).text_size(13)
+        .when(Boolean(icon), el => el.child(tint ? svg(icon).size(15).text_color(t.accent) : image(icon).size(15)))
+        .child(div().max_w(190).truncate().child(name)));
+  }
+}
+
 export default class Tabs extends View {
   init(_props, cx) {
     if (props()?.hidden) {
@@ -35,6 +53,9 @@ export default class Tabs extends View {
       return;
     }
     this.pressed = null;
+    this.preview = cx.new(DragPreview);
+    // Shared values survive a restart, but a drag cannot.
+    if (shared("offbit.tabDrag")) setShared("offbit.tabDrag", null);
     this.scroll = ScrollHandle.new();
     this.shown = [];
     this.widths = new Map();
@@ -43,6 +64,14 @@ export default class Tabs extends View {
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
   }
+
+  clearDrag() {
+    const press = this.pressed;
+    this.pressed = null;
+    if (press?.dragging && shared("offbit.tabDrag")) setShared("offbit.tabDrag", null);
+  }
+
+  close() { this.clearDrag(); }
 
   // Measure after native layout and scrolling settle, including the count buttons.
   measure(cx) {
@@ -160,6 +189,8 @@ export default class Tabs extends View {
     const shown = space?.tabs ?? [];
     this.shown = shown;
     const ids = new Set(shown.map(tab => tab.id));
+    if (this.pressed && (this.pressed.tab.space !== space?.id || !ids.has(this.pressed.tab.id))) this.clearDrag();
+    const dragging = this.pressed?.dragging && shared("offbit.tabDrag");
     for (const id of this.widths.keys()) if (!ids.has(id)) this.widths.delete(id);
     this.measure(cx);
     const active = shown.findIndex(tab => tab.active);
@@ -184,11 +215,20 @@ export default class Tabs extends View {
           this.measure(cx);
         })
         .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)
+        .opacity(dragging?.id === c.id ? 0.35 : 1).transition("opacity", 100)
         .hover(s => s.bg(t.hover))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_down("left", (e, cx) => {
+          cx.stop_propagation();
+          this.clearDrag();
+          this.pressed = { tab: { id: c.id, space: space.id, machine: space.machine ?? null }, start: e.position,
+            preview: { name, icon: program?.icon, tint: program?.tint }, zoom: settings().zoom };
+          if (e.click_count === 2) run("tab.rename", { id: c.id });
+        })
         .on_mouse_up("left", () => {
-          const from = this.pressed; this.pressed = null;
-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
+          if (!this.pressed) return;
+          const from = this.pressed.tab.id;
+          this.clearDrag();
+          if (from !== c.id) run("tab.move", { id: from, index: i + 1 });
           else run("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
@@ -222,8 +262,23 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label);
     };
-    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .on_mouse_up("left", () => { this.pressed = null; })
+    return h_flex().relative().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+      .on_window_mouse_move(e => {
+        const press = this.pressed;
+        if (!press) return;
+        if (e.pressed_button !== "left") return this.clearDrag();
+        if (!press.dragging && Math.hypot(e.position.x - press.start.x, e.position.y - press.start.y) < 4) return;
+        const { x, y } = e.local_position;
+        this.preview.set_props({ ...press.preview, x: Math.round(x / press.zoom), y: Math.round(y / press.zoom) });
+        if (press.dragging) return;
+        press.dragging = true;
+        setShared("offbit.tabDrag", press.tab);
+      })
+      .on_window_mouse_up("left", (_e, cx) => {
+        // Let the space row or tab consume this release before clearing it.
+        const press = this.pressed;
+        if (press) cx.timer.after(0, () => { if (this.pressed === press) this.clearDrag(); });
+      })
       .on_scroll_wheel((e, cx) => { this.wheel(e); this.measure(cx); })
       .when(hiddenLeft.length > 0, el => el.child(more("left", hiddenLeft)))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scroll().track_scroll(this.scroll)
@@ -233,6 +288,7 @@ export default class Tabs extends View {
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .when(dragging, el => el.child(this.preview))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

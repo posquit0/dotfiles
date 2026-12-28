@@ -5,7 +5,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, nextCommand, appHome, notify } from "herdr";
 
 // Keep gesture state in the footer, shared by every sidebar section.
 function scrollMachineScope(event, cx) {
@@ -38,6 +38,16 @@ const RAIL_CELL = 32;
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
+const acceptsTab = (drag, w) => drag.space !== w.id && drag.machine === (w.machine ?? null);
+
+function spaceCell(el, w, t, drag) {
+  el.id(`space-${w.id}`);
+  if (w.active) el.bg(t.selected);
+  if (!drag) return w.active ? el : el.hover(s => s.bg(t.hover));
+  if (!acceptsTab(drag, w)) return el.cursor_no_drop();
+  return el.cursor_move().hover(s => s.bg(t.selected).border_1().border_color(t.accent));
+}
+
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
@@ -408,7 +418,8 @@ export default class Spaces extends View {
   // All keeps the machine groups; a specific machine shows its rows unfolded.
   grouped(t, collapsed) {
     const rows = this.scopedRows();
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    const drag = shared("offbit.tabDrag");
+    const draw = (r) => (collapsed ? this.compact(r, t, drag) : this.row(r, t, drag));
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -520,19 +531,56 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, number, g, tree }, t) {
+  moveTab(drag, target, cx) {
+    const source = spaces().find(s => s.id === drag.space && (s.machine ?? null) === drag.machine);
+    const tab = source?.tabs.find(t => t.id === drag.id);
+    if (!tab) return;
+    const follow = source.active && tab.active;
+    cx.spawn(async cx => {
+      try {
+        const args = JSON.stringify({ ...drag, target: target.id });
+        const result = await exec("node", [`${appHome()}/mods/offbit-spaces/move-tab.mjs`, args]);
+        if (result.code !== 0) throw new Error(result.stderr.trim() || "Check the Herdr Core connection.");
+        if (result.stdout.trim()) notify({ level: "warning", title: "Tab moved", body: result.stdout.trim() });
+        // The core can acknowledge the write before this window sees it.
+        if (follow) {
+          const until = Date.now() + 2000;
+          const select = cx => {
+            const all = spaces();
+            const from = all.find(s => s.id === drag.space);
+            if (from && !from.active) return;
+            if (all.find(s => s.id === target.id)?.tabs.some(t => t.id === tab.id)) run("tab.select", { id: tab.id });
+            else if (Date.now() < until) cx.timer.after(40, select);
+          };
+          select(cx);
+        }
+      } catch (error) {
+        notify({ level: "error", title: "Could not move tab", body: error.message });
+      }
+    });
+  }
+
+  dropTab(w, cx) {
+    // The pointer can reach a row before the first repaint of the drag.
+    const drag = shared("offbit.tabDrag");
+    if (!drag) return false;
+    this.pressed = this.over = null;
+    setShared("offbit.tabDrag", null);
+    cx.stop_propagation();
+    if (acceptsTab(drag, w)) this.moveTab(drag, w, cx);
+    return true;
+  }
+
+  row({ w, i, number, g, tree }, t, drag) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
-    return v_flex()
+    return spaceCell(v_flex(), w, t, drag)
       .relative()
-      .id(`space-${w.id}`)
       .px(8)
       .h(rowHeight({ tree }))
       .flex_none()
       .justify_center()
       .rounded(8)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -552,6 +600,7 @@ export default class Spaces extends View {
         }
       })
       .on_mouse_up("left", (_e, cx) => {
+        if (this.dropTab(w, cx)) return;
         const from = this.pressed;
         const over = this.over;
         this.pressed = null;
@@ -575,18 +624,16 @@ export default class Spaces extends View {
       );
   }
 
-  compact({ w, number }, t) {
-    return railCell(h_flex()
-      .id(`space-${w.id}`)
+  compact({ w, number }, t, drag) {
+    return railCell(spaceCell(h_flex(), w, t, drag)
       .relative()
       .w(RAIL_CELL)
       .h(26)
       .rounded(6)
       .justify_center()
       .items_center()
-      .when(w.active, (el) => el.bg(t.selected))
-      .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
-      .on_click(() => run("space.select", { id: w.id }))
+      .on_mouse_up("left", (_e, cx) => this.dropTab(w, cx))
+      .when(!drag, el => el.on_click(() => run("space.select", { id: w.id })))
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(number)))
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
