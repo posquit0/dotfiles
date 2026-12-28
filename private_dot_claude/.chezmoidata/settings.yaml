@@ -8,8 +8,11 @@ claude:
   # Flicker-free alt-screen renderer. Keeps redraws out of terminal scrollback (no duplicated output in herdr)
   tui: fullscreen
 
+  model: opus
   modelSettings:
     claude-opus-5-5:
+      effortLevel: xhigh
+    claude-opus-5-6:
       effortLevel: xhigh
     claude-fable-5-1:
       effortLevel: high
